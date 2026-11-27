@@ -2,6 +2,7 @@ import type { AxiosRequestConfig } from 'axios';
 import service from './request';
 import { url_prefix } from './baseInfo';
 import { get_token, clear_token } from '@/utils/token';
+import { getKnownClientIp } from '@/utils/clientIp';
 import { api_error_message } from '@/utils/apiError';
 import { MAX_BATCH_FILES } from '@/utils/upload';
 import { redirect_to_login } from '@/utils/authRedirect';
@@ -89,6 +90,12 @@ const post_multipart_with_progress = <T>(
     const token = get_token();
     if (token) {
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+
+    // 绕过 axios 拦截器的裸 XHR：手动补发 X-Client-IP，否则上传日志记的是内网 IP
+    const client_ip = getKnownClientIp();
+    if (client_ip) {
+        xhr.setRequestHeader('X-Client-IP', client_ip);
     }
 
     // 只结算一次：避免 abort/error/load 竞争时重复 reject 或 resolve
