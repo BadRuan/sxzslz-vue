@@ -3,6 +3,7 @@ import App from '@/App.vue'
 import { router } from '@/router.ts'
 import { createPinia } from 'pinia'
 import './style.css'
+import { ensureClientIp } from '@/utils/clientIp'
 
 const pinia = createPinia()
 
@@ -11,3 +12,5 @@ createApp(App)
     .use(pinia)
     .use(router)
     .mount('#app')
+
+void ensureClientIp(); // 预取公网 IP，供操作日志 X-Client-IP 头使用（失败静默，不阻塞）
