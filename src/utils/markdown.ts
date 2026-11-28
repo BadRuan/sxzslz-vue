@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import linkAttributes from 'markdown-it-link-attributes';
 import mark from 'markdown-it-mark';
+import taskLists from 'markdown-it-task-lists';
 import DOMPurify from 'dompurify';
 import { url_prefix } from '@/utils/baseInfo';
 import { doc_icon_for, is_doc_extension } from '@/utils/docIcon';
@@ -9,7 +10,7 @@ import { doc_icon_for, is_doc_extension } from '@/utils/docIcon';
  * 正文 Markdown 渲染管线（文章详情页与后台编辑器实时预览共用）：
  * 1. 相对路径图片补 `/api/image/` 前缀（后台「复制 md」只写 slug）
  * 2. 相对路径附件补 `/api/document/` 前缀
- * 3. markdown-it 渲染（禁用原始 HTML + 链接新窗口打开 + ==高亮==）
+ * 3. markdown-it 渲染（禁用原始 HTML + 链接新窗口打开 + ==高亮== + 任务列表复选框）
  * 4. 图片外层套一个指向原图的链接：点图即在新窗口打开原图
  * 5. 文档类链接在文件名前插入类型图标，并标记 doc-link（详情页据此接管点击做预览）
  * 6. DOMPurify 消毒，防 XSS
@@ -24,7 +25,7 @@ const md = new MarkdownIt({
         target: '_blank',
         rel: 'noopener noreferrer'
     }
-}).use(mark);
+}).use(mark).use(taskLists);
 
 /** 相对地址（非 http://、//、/ 开头）视为站内资源，补全对应前缀 */
 const with_prefix = (src: string, prefix: string): string =>

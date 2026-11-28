@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 统一弹窗外壳：v-model 控制开合，点击遮罩关闭。
+ * 统一弹窗外壳：v-model 控制开合，点击遮罩关闭（closeOnBackdrop 传 false 可防误关）。
  * default slot 放表单内容，footer slot 放按钮排（取消/保存等）。
  */
 defineProps<{
@@ -8,6 +8,8 @@ defineProps<{
     title: string
     /** modal-box 宽度类，默认 max-w-lg；可传 max-w-3xl / max-w-sm 等 */
     maxWidth?: string
+    /** 点击遮罩是否关闭弹窗（默认关闭；编辑器等防误关场景传 false） */
+    closeOnBackdrop?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -20,7 +22,7 @@ const close = () => emit('update:modelValue', false)
 <template>
     <Transition name="modal">
         <div v-if="modelValue" class="modal modal-open">
-            <div class="modal-backdrop" @click="close"></div>
+            <div class="modal-backdrop" @click="closeOnBackdrop === false ? undefined : close()"></div>
             <!-- flex 列布局：仅内容区滚动，footer 按钮固定可见（768 高屏编辑长文时无需滚到底） -->
             <div class="modal-box w-full flex flex-col max-h-[90vh]" :class="maxWidth ?? 'max-w-lg'">
                 <h3 class="text-lg font-bold mb-4 shrink-0">{{ title }}</h3>

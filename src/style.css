@@ -327,3 +327,13 @@
         scroll-behavior: auto !important;
     }
 }
+
+/* 任务列表（markdown-it-task-lists）最小样式：去列表符号 + 复选框间距（Tailwind 手写例外，经批准） */
+.contains-task-list {
+    list-style: none;
+    padding-left: 1.25rem;
+}
+
+.task-list-item-checkbox {
+    margin-right: .35rem;
+}
