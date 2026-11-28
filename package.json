@@ -11,7 +11,10 @@
     "type-check": "vue-tsc --build"
   },
   "dependencies": {
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@lezer/highlight": "^1.2.5",
     "axios": "^1.18.1",
+    "codemirror": "^6.0.2",
     "dayjs": "^1.11.21",
     "docx-preview": "^0.4.1",
     "dompurify": "^3.4.12",
