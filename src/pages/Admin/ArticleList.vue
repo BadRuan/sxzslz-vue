@@ -724,7 +724,7 @@ onMounted(
             :total="total" unit="条" :page-size="PAGE_SIZE" @change="go_page" />
 
         <!-- 新增/编辑弹窗 -->
-        <AppModal v-model="show_modal" max-width="max-w-5xl"
+        <AppModal v-model="show_modal" max-width="max-w-5xl" :close-on-backdrop="false"
             :title="modal_mode === 'create' ? '新增文章' : '编辑文章'">
                     <div class="flex flex-col gap-4">
                         <label class="text-sm text-base-content/70">标题
