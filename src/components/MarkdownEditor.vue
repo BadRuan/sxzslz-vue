@@ -42,6 +42,9 @@ const emit = defineEmits<{
 
 /** edit = 只看编辑；split = 左右分栏（默认）；preview = 只看预览 */
 const mode = ref<'edit' | 'split' | 'preview'>('split');
+
+/** 空文档提示语（原 textarea placeholder，迁移 CodeMirror 时曾丢失） */
+const PLACEHOLDER = '在此输入 Markdown 正文，右侧实时预览；相对路径图片/附件会自动补全为站内地址';
 const editor_host = ref<HTMLDivElement | null>(null);
 /** CodeMirror 编辑器实例：onMounted 创建挂入 host，onBeforeUnmount 销毁 */
 let view: EditorView | null = null;
@@ -141,7 +144,7 @@ onMounted((): void => {
     view = new EditorView({
         state: EditorState.create({
             doc: props.modelValue,
-            extensions: build_editor_extensions({ on_doc_change, on_cursor_change }),
+            extensions: build_editor_extensions({ on_doc_change, on_cursor_change }, PLACEHOLDER),
         }),
         parent: editor_host.value,
     });
@@ -356,6 +359,7 @@ const on_drop = async (event: DragEvent): Promise<void> => {
     try {
         let index = 0;
         for (const file of files) {
+            if (!view) break; // 组件已卸载（view 销毁置空），停止后续文件上传
             index += 1;
             upload_index.value = index;
             const inserted = await upload_dropped_file(file, pos);

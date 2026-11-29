@@ -2,7 +2,7 @@ import { EditorState, type Extension } from '@codemirror/state';
 import {
     EditorView, type ViewUpdate, crosshairCursor, drawSelection, dropCursor,
     highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars,
-    keymap, lineNumbers, rectangularSelection,
+    keymap, lineNumbers, placeholder, rectangularSelection,
 } from '@codemirror/view';
 import {
     HighlightStyle, bracketMatching, foldGutter, foldKeymap,
@@ -130,9 +130,10 @@ const markdown_completions: CompletionSource = (context: CompletionContext): Com
     return { from: token.from, options: markdown_snippets, validFor: /^[^\s]*$/ };
 };
 
-/** 装配编辑器扩展：主题、Markdown 语言与高亮（含 ==高亮==）、补全、按键智能 */
-export function build_editor_extensions(events: EditorEvents): Extension[] {
+/** 装配编辑器扩展：主题、Markdown 语言与高亮（含 ==高亮==）、补全、按键智能；placeholder_text 为空文档时显示 */
+export function build_editor_extensions(events: EditorEvents, placeholder_text?: string): Extension[] {
     return [
+        ...(placeholder_text ? [placeholder(placeholder_text)] : []),
         // 基础件（按 codemirror 元包 basicSetup 的清单装配；
         // closeBrackets/autocompletion 改为下方自定义配置，故不引入 basicSetup 本体）
         lineNumbers(),

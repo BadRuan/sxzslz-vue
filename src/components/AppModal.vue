@@ -8,7 +8,7 @@ defineProps<{
     title: string
     /** modal-box 宽度类，默认 max-w-lg；可传 max-w-3xl / max-w-sm 等 */
     maxWidth?: string
-    /** 点击遮罩是否关闭弹窗（默认关闭；编辑器等防误关场景传 false） */
+    /** 点击遮罩是否关闭弹窗；默认 true（点遮罩即关闭），传 false 时点遮罩不关闭（用于含未保存内容的弹窗，如文章编辑） */
     closeOnBackdrop?: boolean
 }>()
 
