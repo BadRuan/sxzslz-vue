@@ -65,8 +65,10 @@ src/
 │   ├── Search/           # 站内搜索（标题/正文范围、关键词高亮、分页）
 │   ├── Profile/          # 作者个人页（文章/统计/等级徽章/总积分）
 │   ├── Ranking/          # 积分榜（日/月/总榜、等级配色、入场动效、规则折叠）
+│   ├── Changelog/        # 更新日志（版本时间线，静态数据渲染）
 │   ├── Admin/            # 后台（登录/修改密码/概览/文章/分类/账户/积分/照片/文档）
 │   └── NotFound.vue      # 404
+├── data/                 # 静态数据（changelog.ts：更新日志，发版改这里）
 ├── store/                # Pinia：base（分类/用户）、article、station、auth
 ├── types/                # 全局类型增强（axios.skip_auth、路由 meta）
 ├── utils/                # request、apiService、apiError（detail 统一解析）、upload（大小/格式预检）、docIcon（文档类型图标映射）、baseInfo、category、clipboard、formatters
@@ -120,6 +122,7 @@ npm run preview
 | `/article/detail/:slug` | 文章详情 | Markdown 渲染 + 点赞 |
 | `/profile/:id` | 个人主页 | 作者文章列表与统计、等级徽章与总积分 |
 | `/ranking` | 积分榜 | **公开**；日榜/月榜/总榜切换，前三奖牌动效，页内折叠展示积分规则 |
+| `/changelog` | 更新日志 | **公开**；按版本展示 1.0.0 起的更新历史（数据在 `src/data/changelog.ts`） |
 | `/admin/login` | 后台登录 | JWT 登录 |
 | `/search?keyword=…&scope=…&page=…` | 站内搜索 | 标题 / 正文 / 标题+正文；多词 AND；结果按发布时间倒序并高亮 |
 | `/admin/password` | 修改密码 | 新密码至少 6 位，成功后引导重新登录 |

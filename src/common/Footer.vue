@@ -84,6 +84,9 @@ const news_category_id = computed(() => to_second_level_id(categories.value, nam
                                 class="footer-link">水利动态</RouterLink>
                         </li>
                         <li>
+                            <RouterLink :to="{ name: 'Changelog' }" class="footer-link">更新日志</RouterLink>
+                        </li>
+                        <li>
                             <RouterLink :to="{ name: 'AdminLogin' }" class="footer-link">管理入口</RouterLink>
                         </li>
                     </ul>
