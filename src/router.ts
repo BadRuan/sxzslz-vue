@@ -55,6 +55,12 @@ const routes: RouteRecordRaw[] = [
                 meta: { title: '积分榜' }
             },
             {
+                path: '/changelog',
+                name: 'Changelog',
+                component: () => import('@/pages/Changelog/Index.vue'),
+                meta: { title: '更新日志' }
+            },
+            {
                 path: '/profile/:id',
                 name: 'Profile',
                 component: () => import("@/pages/Profile/Index.vue"),
