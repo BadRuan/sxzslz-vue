@@ -17,6 +17,8 @@ export interface PointSummary {
     /** 等级 1–6 */
     level: number,
     level_name: string,
+    /** 当前等级门槛积分（满级时为最高档门槛） */
+    level_points: number,
     /** 下一等级所需总积分；已满级为 null */
     next_level_points: number | null,
     /** 连续登录天数 */
@@ -33,6 +35,8 @@ export interface UserProfilePoints {
     total_points: number,
     level: number,
     level_name: string,
+    /** 当前等级门槛积分（满级时为最高档门槛） */
+    level_points: number,
 }
 
 /** GET /points/records 的流水条目（只增不改） */
@@ -63,6 +67,8 @@ export interface RankingItem {
     points: number,
     level: number,
     level_name: string,
+    /** 当前等级门槛积分（满级时为最高档门槛） */
+    level_points: number,
 }
 
 /** GET /points/ranking 响应 */

@@ -4,6 +4,7 @@ import EmptyState from '@/components/EmptyState.vue';
 import PointRules from '@/components/PointRules.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import { useAuthStore } from '@/store/auth';
+import { level_badge_class } from '@/common/levels';
 import apiService from '@/utils/apiService';
 import { api_error_detail } from '@/utils/apiError';
 import type { PointSummary, RankingItem, RankingPeriod, RankingResponse } from '@/types/point';
@@ -13,9 +14,6 @@ const PERIODS: { value: RankingPeriod, label: string }[] = [
     { value: 'month', label: '月榜' },
     { value: 'total', label: '总榜' },
 ];
-
-// 等级阈值（与后端 level_of 一致）：仅用于「我的积分」进度条定位当前区间
-const LEVEL_THRESHOLDS = [0, 100, 500, 2000, 5000, 10000];
 
 const auth_store = useAuthStore();
 const period = ref<RankingPeriod>('day');
@@ -27,7 +25,8 @@ const error_message = ref('');
 const mine = ref<PointSummary | null>(null);
 const mine_loading = ref(false);
 
-const level_floor = computed(() => LEVEL_THRESHOLDS[(mine.value?.level ?? 1) - 1] ?? 0);
+// 当前档门槛由后端 level_points 给出，前端不再维护阈值副本
+const level_floor = computed(() => mine.value?.level_points ?? 0);
 const level_progress = computed(() => {
     const summary = mine.value;
     if (!summary) return 0;
@@ -127,7 +126,7 @@ const row_class = (rank: number) => {
                                 <span class="text-sm text-base-content/55">分</span>
                             </p>
                         </div>
-                        <span class="badge badge-primary whitespace-nowrap">
+                        <span class="badge whitespace-nowrap" :class="level_badge_class(mine.level)">
                             Lv{{ mine.level }} · {{ mine.level_name }}
                         </span>
                     </div>
@@ -221,7 +220,7 @@ const row_class = (rank: number) => {
                                     </RouterLink>
                                 </td>
                                 <td class="px-4 py-3.5">
-                                    <span class="badge badge-sm badge-ghost whitespace-nowrap">
+                                    <span class="badge badge-sm whitespace-nowrap" :class="level_badge_class(item.level)">
                                         Lv{{ item.level }} · {{ item.level_name }}
                                     </span>
                                 </td>
