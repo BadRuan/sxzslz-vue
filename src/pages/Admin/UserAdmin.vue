@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia';
 import dayjs from 'dayjs';
 import AppModal from '@/components/AppModal.vue';
 import EmptyState from '@/components/EmptyState.vue';
-import { useBaseinfoStore } from '@/store/base';
+import { useBaseinfoStore, type UserModel } from '@/store/base';
 import { useAuthStore } from '@/store/auth';
 import { api_error_detail } from '@/utils/apiError';
 
@@ -18,8 +18,11 @@ const DEFAULT_PASSWORD_NOTICE = 'abc123';
 const list_error = ref('');
 const action_error = ref('');
 const action_success = ref('');
-/** 正在提交（重置/删除）操作的用户 id，用于禁用按钮 */
+/** 正在提交（重置/停用/调分）操作的用户 id，用于禁用按钮 */
 const action_id = ref<number | null>(null);
+
+/** 后端未上线 is_active 时 undefined 视为启用，避免整张表误显示「停用」 */
+const is_active_of = (item: UserModel) => item.is_active !== false;
 
 /** 表格行序号：跨页无分页，顺序展示 */
 const row_index = (index: number) => index + 1;
@@ -117,32 +120,77 @@ const reset_password = (id: number, nickname: string) => {
     );
 };
 
-// —— 删除账户（DELETE /users/{id}）——
-const remove_user = (id: number, nickname: string) => {
+// —— 停用 / 启用账户（PATCH /users/{id}/status）——
+const toggle_user_active = (item: UserModel) => {
+    const next_active = !is_active_of(item);
     ask_confirm(
-        '删除账户',
-        `确认删除账户「${nickname}」吗？删除后该账户无法登录。`
-        + '注意：该账户已发布的文章、已上传的图片与文档会保留（作者显示为空），如需清理请先单独删除。',
+        next_active ? '启用账户' : '停用账户',
+        next_active
+            ? `确认启用账户「${item.nickname}」吗？启用后可正常登录。`
+            : `确认停用账户「${item.nickname}」吗？停用后该账户无法登录，已登录会话随即失效；可随时重新启用。`,
         async () => {
-            action_id.value = id;
+            action_id.value = item.id;
             action_error.value = '';
             try {
-                await auth_store.delete_user(id);
-                // 账户已删除成功：刷新失败只影响列表滞后，不能误报成「删除失败」
+                const res = await auth_store.set_user_active(item.id, next_active);
+                // 先用接口返回值落本行，列表刷新失败也能看到状态变化
+                const row = users.value.find(u => u.id === item.id);
+                if (row) row.is_active = res.is_active;
+                // 账户状态已变更成功：刷新失败只影响列表滞后，不能误报成「操作失败」
                 let refresh_note = '';
                 try {
                     await baseinfo_store.fetchBaseInfo();
                 } catch {
                     refresh_note = '（列表刷新失败，可刷新页面查看）';
                 }
-                flash_success(`已删除账户「${nickname}」${refresh_note}`);
+                flash_success(`已${res.is_active ? '启用' : '停用'}账户「${item.nickname}」${refresh_note}`);
             } catch (error: any) {
-                action_error.value = error?.message || '删除账户失败，请稍后重试';
+                action_error.value = error?.message || '操作失败，请稍后重试';
             } finally {
                 action_id.value = null;
             }
         },
     );
+};
+
+// —— 手动调分（POST /points/adjust）——
+const show_adjust_modal = ref(false);
+const adjust_target = ref<UserModel | null>(null);
+const adjust_form = ref({ points: '', reason: '' });
+const adjust_error = ref('');
+const adjusting = ref(false);
+
+const open_adjust = (item: UserModel) => {
+    adjust_target.value = item;
+    adjust_form.value = { points: '', reason: '' };
+    adjust_error.value = '';
+    show_adjust_modal.value = true;
+};
+
+const submit_adjust = async () => {
+    const target = adjust_target.value;
+    if (target === null) return;
+    const points = Number(adjust_form.value.points);
+    if (adjust_form.value.points.trim() === '' || !Number.isInteger(points) || points === 0) {
+        adjust_error.value = '请填写非 0 的整数分值（可为负，表示扣分）';
+        return;
+    }
+    const reason = adjust_form.value.reason.trim();
+    if (reason.length === 0 || reason.length > 200) {
+        adjust_error.value = '请填写 1–200 字的原因';
+        return;
+    }
+    adjusting.value = true;
+    adjust_error.value = '';
+    try {
+        await auth_store.adjust_points({ user_id: target.id, points, reason });
+        show_adjust_modal.value = false;
+        flash_success(`已为「${target.nickname}」${points > 0 ? '增加' : '扣减'} ${Math.abs(points)} 积分`);
+    } catch (error: any) {
+        adjust_error.value = error?.message || '调分失败，请稍后重试';
+    } finally {
+        adjusting.value = false;
+    }
 };
 
 /** 账户列表统计：普通账户数 / 超管数 */
@@ -196,17 +244,19 @@ onMounted(load_users);
                         <!-- 后端 UserOut 不返回 username（见对接文档 §10），只能展示 slug -->
                         <th class="px-4 py-4 font-medium">slug</th>
                         <th class="px-4 py-4 font-medium">角色</th>
+                        <th class="px-4 py-4 font-medium">状态</th>
                         <th class="px-4 py-4 font-medium">操作</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-base-300 divide-dashed">
                     <tr v-if="!list_error && users.length === 0">
-                        <td colspan="5" class="px-6 py-8 text-center">
+                        <td colspan="6" class="px-6 py-8 text-center">
                             <EmptyState compact icon="user" title="暂无账户" />
                         </td>
                     </tr>
                     <tr v-for="(item, index) in users" :key="item.id"
-                        class="text-center hover:bg-base-200 link-transition">
+                        class="text-center hover:bg-base-200 link-transition"
+                        :class="{ 'opacity-60': !is_active_of(item) }">
                         <td class="px-4 py-3.5 text-base-content/60">{{ row_index(index) }}</td>
                         <td class="px-4 py-3 text-base-content/80">
                             <div class="max-w-[10rem] truncate mx-auto" :title="item.nickname">
@@ -221,6 +271,12 @@ onMounted(load_users);
                             </span>
                         </td>
                         <td class="px-4 py-3">
+                            <span class="badge badge-sm whitespace-nowrap"
+                                :class="is_active_of(item) ? 'badge-success' : 'badge-ghost'">
+                                {{ is_active_of(item) ? '启用' : '停用' }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3">
                             <div class="flex items-center justify-center gap-1">
                                 <!-- 超级管理员账户受保护：后端返回 403，此处也不展示操作入口 -->
                                 <template v-if="!item.is_superuser">
@@ -229,10 +285,16 @@ onMounted(load_users);
                                         @click="reset_password(item.id, item.nickname)">
                                         重置密码
                                     </button>
-                                    <button class="btn btn-ghost btn-xs text-error whitespace-nowrap"
+                                    <button class="btn btn-ghost btn-xs text-secondary whitespace-nowrap"
                                         :disabled="action_id === item.id"
-                                        @click="remove_user(item.id, item.nickname)">
-                                        删除
+                                        @click="open_adjust(item)">
+                                        调分
+                                    </button>
+                                    <button class="btn btn-ghost btn-xs whitespace-nowrap"
+                                        :class="is_active_of(item) ? 'text-error' : 'text-success'"
+                                        :disabled="action_id === item.id"
+                                        @click="toggle_user_active(item)">
+                                        {{ is_active_of(item) ? '停用' : '启用' }}
                                     </button>
                                 </template>
                                 <span v-else class="text-xs text-base-content/45">—</span>
@@ -274,7 +336,37 @@ onMounted(load_users);
             </template>
         </AppModal>
 
-        <!-- 确认弹窗（重置密码 / 删除账户） -->
+        <!-- 调分弹窗（POST /points/adjust） -->
+        <AppModal v-model="show_adjust_modal" max-width="max-w-md" title="手动调分">
+            <div class="flex flex-col gap-4">
+                <p class="text-sm text-base-content/60">
+                    账户：<span class="font-medium text-base-content/85">{{ adjust_target?.nickname }}</span>
+                </p>
+                <label class="text-sm text-base-content/70">分值
+                    <input v-model="adjust_form.points" type="number" step="1" inputmode="numeric"
+                        placeholder="正数加分，负数扣分，不能为 0" class="input w-full mt-1" />
+                    <span class="mt-1 block text-xs text-base-content/55">须为非 0 整数，如 20 或 -10</span>
+                </label>
+                <label class="text-sm text-base-content/70">原因
+                    <textarea v-model="adjust_form.reason" rows="3" maxlength="200"
+                        placeholder="必填，1–200 字，将写入积分流水与操作日志"
+                        class="textarea w-full mt-1"></textarea>
+                    <span class="mt-1 block text-right text-xs text-base-content/55">
+                        {{ adjust_form.reason.length }}/200
+                    </span>
+                </label>
+                <p v-if="adjust_error" class="text-sm text-error">{{ adjust_error }}</p>
+            </div>
+            <template #footer>
+                <button class="btn" @click="show_adjust_modal = false">取消</button>
+                <button class="btn btn-main btn-primary" :disabled="adjusting"
+                    :class="{ 'btn-disabled': adjusting }" @click="submit_adjust">
+                    {{ adjusting ? '提交中...' : '确认调分' }}
+                </button>
+            </template>
+        </AppModal>
+
+        <!-- 确认弹窗（重置密码 / 停用/启用账户） -->
         <AppModal v-model="confirm_dialog.show" :title="confirm_dialog.title">
             <p class="text-sm text-base-content/70">{{ confirm_dialog.message }}</p>
             <template #footer>

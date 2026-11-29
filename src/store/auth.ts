@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import apiService from '@/utils/apiService';
 import { api_error_detail, api_error_status } from '@/utils/apiError';
 import { get_token, set_token, clear_token } from '@/utils/token';
+import type { PointAdjustInput, PointRecord } from '@/types/point';
 
 /** TokenOut */
 export interface TokenModel {
@@ -16,6 +17,8 @@ export interface AuthUserModel {
     slug: string,
     nickname: string,
     is_superuser: boolean,
+    /** 停用/启用；后端未上线该字段时缺省视为启用 */
+    is_active?: boolean,
 }
 
 /** PUT /auth/password 请求体：new_password 服务端要求至少 6 位 */
@@ -31,9 +34,15 @@ export interface UserCreateInput {
     password?: string,
 }
 
-/** POST /users/{id}/reset-password 与 DELETE /users/{id} 的响应体 */
+/** POST /users/{id}/reset-password 的响应体 */
 export interface DetailResponse {
     detail: string,
+}
+
+/** PATCH /users/{id}/status 的响应体 */
+export interface UserStatusModel {
+    id: number,
+    is_active: boolean,
 }
 
 /** 登录是公开接口：匿名请求，避免历史失效 token 干扰登录 */
@@ -53,8 +62,11 @@ const request_create_user = (data: UserCreateInput) =>
 const request_reset_password = (id: number) =>
     apiService.post<DetailResponse>(`/users/${id}/reset-password`);
 
-const request_delete_user = (id: number) =>
-    apiService.delete<void>(`/users/${id}`);
+const request_set_user_status = (id: number, is_active: boolean) =>
+    apiService.patch<UserStatusModel>(`/users/${id}/status`, { is_active });
+
+const request_adjust_points = (data: PointAdjustInput) =>
+    apiService.post<PointRecord>('/points/adjust', data);
 
 export const useAuthStore = defineStore('auth', () => {
     const user = ref<AuthUserModel | null>(null);
@@ -153,16 +165,26 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     /**
-     * 删除账户（硬删除，无法登录；已签发 token 因「用户不存在」失效）。
-     * 该账户的文章/图片/文档保留，user 关联变 null。
-     * 失败：403 不能删除超级管理员账户 / 404 用户不存在。
+     * 停用/启用账户（软停用，替代原删除）：停用后登录 403「账号已停用」，已签发 token 随即 401。
+     * 失败：403 不能停用超级管理员账户 / 404 用户不存在。
      */
-    const delete_user = async (id: number) => {
+    const set_user_active = async (id: number, is_active: boolean): Promise<UserStatusModel> => {
         try {
-            await request_delete_user(id)
-            return true
+            return await request_set_user_status(id, is_active)
         } catch (error: any) {
-            throw new Error(api_error_detail(error, '删除账户失败，请稍后重试'))
+            throw new Error(api_error_detail(error, is_active ? '启用账户失败，请稍后重试' : '停用账户失败，请稍后重试'))
+        }
+    }
+
+    /**
+     * 手动调分（超管）：points 非 0、reason 1–200 字，返回本次写入的积分流水。
+     * 失败：400 / 403 非超管 / 404 用户不存在 / 422 参数不合法。
+     */
+    const adjust_points = async (data: PointAdjustInput): Promise<PointRecord> => {
+        try {
+            return await request_adjust_points(data)
+        } catch (error: any) {
+            throw new Error(api_error_detail(error, '调分失败，请稍后重试'))
         }
     }
 
@@ -179,6 +201,7 @@ export const useAuthStore = defineStore('auth', () => {
         changePassword,
         create_user,
         reset_user_password,
-        delete_user,
+        set_user_active,
+        adjust_points,
     }
 })

@@ -49,6 +49,12 @@ const routes: RouteRecordRaw[] = [
                 meta: { title: '站内搜索' }
             },
             {
+                path: '/ranking',
+                name: 'Ranking',
+                component: () => import('@/pages/Ranking/Index.vue'),
+                meta: { title: '积分榜' }
+            },
+            {
                 path: '/profile/:id',
                 name: 'Profile',
                 component: () => import("@/pages/Profile/Index.vue"),
