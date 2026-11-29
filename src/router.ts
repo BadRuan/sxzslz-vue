@@ -94,6 +94,13 @@ const routes: RouteRecordRaw[] = [
                 meta: { title: '账户管理', requires_superuser: true }
             },
             {
+                path: 'points',
+                name: 'AdminPoints',
+                component: () => import('@/pages/Admin/Points.vue'),
+                // 积分管理登录可见：超管看全站明细并可筛选用户，普通用户只看本人
+                meta: { title: '积分管理' }
+            },
+            {
                 path: 'logs',
                 name: 'AdminLogs',
                 component: () => import("@/pages/Admin/Logs.vue"),

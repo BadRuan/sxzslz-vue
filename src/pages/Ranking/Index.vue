@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
+import PointRules from '@/components/PointRules.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import { useAuthStore } from '@/store/auth';
 import apiService from '@/utils/apiService';
@@ -238,6 +239,9 @@ const row_class = (rank: number) => {
                         class="ml-1 text-primary hover:underline">去登录</RouterLink>
                 </p>
             </section>
+
+            <!-- 规则说明：随榜单页一起提供，避免用户跳到后台才能看到分值口径 -->
+            <PointRules class="mt-6" />
 
             <p v-if="mine_loading" class="sr-only" role="status">正在加载我的积分</p>
         </div>
