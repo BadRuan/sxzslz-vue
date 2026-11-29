@@ -17,6 +17,8 @@ export interface UserModel {
     slug: string,
     nickname: string,
     is_superuser: boolean,
+    /** 停用/启用（PATCH /users/{id}/status）；后端未上线该字段时缺省视为启用 */
+    is_active?: boolean,
 }
 
 /** GET /base/ 响应：分类树 + 用户列表（均为公开数据） */

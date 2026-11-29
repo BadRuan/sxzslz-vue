@@ -89,6 +89,11 @@ onBeforeUnmount(() => {
                             </RouterLink>
                         </li>
                         <li>
+                            <RouterLink :to="{ name: 'Ranking' }" class="nav-link">
+                                积分榜
+                            </RouterLink>
+                        </li>
+                        <li>
                             <RouterLink :to="{ name: 'About' }" class="nav-link">
                                 关于我们
                             </RouterLink>
@@ -172,6 +177,12 @@ onBeforeUnmount(() => {
                                         class="mobile-link">
                                         <span>新闻列表</span>
                                         <span class="text-xs text-base-content/50">News</span>
+                                    </RouterLink>
+                                </li>
+                                <li>
+                                    <RouterLink :to="{ name: 'Ranking' }" class="mobile-link">
+                                        <span>积分榜</span>
+                                        <span class="text-xs text-base-content/50">Ranking</span>
                                     </RouterLink>
                                 </li>
                                 <li>

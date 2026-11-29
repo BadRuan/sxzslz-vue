@@ -10,6 +10,8 @@ import { url_prefix } from '@/utils/baseInfo';
 import { useInfiniteSentinel } from '@/composables/useInfiniteSentinel';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import apiService from '@/utils/apiService';
+import type { UserProfilePoints } from '@/types/point';
 
 const route = useRoute();
 const raw_user_id = Number(route.params.id);
@@ -61,6 +63,18 @@ const view_count = computed(() =>
 const baseinfo_store = useBaseinfoStore();
 const { users } = storeToRefs(baseinfo_store);
 
+// 积分公开接口：失败（后端未就绪 / 作者无积分记录）整块静默隐藏，不影响名片与文章列表
+const points = ref<UserProfilePoints | null>(null);
+
+const fetch_points = async () => {
+    if (user_id === undefined) return;
+    try {
+        points.value = await apiService.get<UserProfilePoints>(`/points/users/${user_id}`, undefined, { skip_auth: true });
+    } catch {
+        points.value = null;
+    }
+};
+
 /** 卡片分类展示：只显示一个二级分类名，多分类折叠为 +N（悬停 title 可看全部） */
 const article_categories = (article: ArticleModel) =>
     categories_compact(article.categories);
@@ -88,6 +102,7 @@ onMounted(
     async () => {
         load_first();
         fetch_total();
+        fetch_points();
         baseinfo_store.checkBaseinfo();
     }
 );
@@ -110,6 +125,9 @@ onMounted(
                                     {{ nickname_text(user_id) }}
                                 </h1>
                                 <img class="h-5 w-5 shrink-0" src="/icon/v.png" alt="认证">
+                                <span v-if="points" class="badge badge-primary badge-sm shrink-0 whitespace-nowrap">
+                                    Lv{{ points.level }} · {{ points.level_name }}
+                                </span>
                             </div>
                             <EmptyState compact icon="user" title="暂无简介及其他补充信息" class="mt-1.5" />
                         </div>
@@ -125,6 +143,13 @@ onMounted(
                             <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">{{ view_count }}</dd>
                             <dt class="mt-1.5 text-xs text-base-content/55">文章累计阅读量</dt>
                         </div>
+                        <template v-if="points">
+                            <div class="h-8 w-px bg-base-300" aria-hidden="true"></div>
+                            <div>
+                                <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">{{ points.total_points }}</dd>
+                                <dt class="mt-1.5 text-xs text-base-content/55">总积分</dt>
+                            </div>
+                        </template>
                     </dl>
                 </div>
             </section>
