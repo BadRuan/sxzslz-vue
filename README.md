@@ -122,7 +122,7 @@ npm run preview
 | `/article/detail/:slug` | 文章详情 | Markdown 渲染 + 点赞 |
 | `/profile/:id` | 个人主页 | 作者文章列表与统计、等级徽章与总积分 |
 | `/ranking` | 积分榜 | **公开**；日榜/月榜/总榜切换，前三奖牌动效，页内折叠展示积分规则 |
-| `/changelog` | 更新日志 | **公开**；按版本展示 1.0.0 起的更新历史（数据在 `src/data/changelog.ts`） |
+| `/changelog` | 更新日志 | **公开**；时间线按版本展示 1.0.0 起的更新历史，可按新增/优化/修复筛选（数据在 `src/data/changelog.ts`） |
 | `/admin/login` | 后台登录 | JWT 登录 |
 | `/search?keyword=…&scope=…&page=…` | 站内搜索 | 标题 / 正文 / 标题+正文；多词 AND；结果按发布时间倒序并高亮 |
 | `/admin/password` | 修改密码 | 新密码至少 6 位，成功后引导重新登录 |
