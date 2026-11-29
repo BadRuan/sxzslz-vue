@@ -110,7 +110,7 @@ onMounted(() => {
                     :aria-selected="view === 'rules'" @click="view = 'rules'">规则</button>
             </div>
             <p v-if="view === 'records' && total > 0" class="text-xs text-base-content/50">
-                共 {{ total }} 条{{ is_superuser ? '（全站）' : '（仅自己）' }}
+                共 {{ total }} 条{{ is_superuser ? (filters.user_id ? '（该用户）' : '（全站）') : '（仅自己）' }}
             </p>
         </div>
 
