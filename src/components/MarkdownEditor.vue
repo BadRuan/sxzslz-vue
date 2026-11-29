@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import apiService from '@/utils/apiService';
 import { api_error_detail } from '@/utils/apiError';
 import { render_markdown } from '@/utils/markdown';
@@ -13,12 +15,19 @@ import {
     validate_documents,
     format_bytes,
 } from '@/utils/upload';
+import {
+    build_editor_extensions,
+    insert_text as editor_insert_text,
+    prefix_line as editor_prefix_line,
+    wrap_selection as editor_wrap_selection,
+} from '@/utils/mdEditor';
 
 /**
  * Markdown 编辑器（新增/编辑文章共用）：
+ * - 编辑区：CodeMirror 6（补全/回车续列表/==高亮==，内核配置见 src/utils/mdEditor.ts）
  * - 左侧编辑、右侧实时预览（预览走 src/utils/markdown.ts，与文章详情页同一条渲染管线，
  *   站内相对路径图片/附件会自动补前缀，已上传图片可直接显示）
- * - 工具栏：加粗/斜体/标题/列表/引用/链接包裹选区
+ * - 工具栏：加粗/斜体/标题/列表/引用/链接/高亮包裹选区
  * - 图片库：选择站内已上传图片或直接上传，插入 ![原文件名](slug)
  * - 附件库：选择站内已上传文档或直接上传，插入 [原文件名](slug)（详情页会带类型图标）
  */
@@ -32,62 +41,92 @@ const emit = defineEmits<{
 
 /** edit = 只看编辑；split = 左右分栏（默认）；preview = 只看预览 */
 const mode = ref<'edit' | 'split' | 'preview'>('split');
-const textarea = ref<HTMLTextAreaElement | null>(null);
+const editor_host = ref<HTMLDivElement | null>(null);
+/** CodeMirror 编辑器实例：onMounted 创建挂入 host，onBeforeUnmount 销毁 */
+let view: EditorView | null = null;
 
-const content = computed({
-    get: () => props.modelValue,
-    set: (value: string) => emit('update:modelValue', value),
-});
+/** 当前 Markdown 原文（只读镜像；写回走 on_doc_change 的 emit） */
+const content = computed((): string => props.modelValue);
 
 /** 实时预览：与文章详情页同一渲染管线（含文档类型图标与 XSS 消毒） */
-const preview_html = computed(() => render_markdown(content.value));
+const preview_html = computed((): string => render_markdown(content.value));
 
-// —— 光标处插入 / 包裹选区 ——
-const focus_editor = (start: number, end: number = start) => {
-    const el = textarea.value;
-    if (!el) return;
-    el.focus();
-    el.setSelectionRange(start, end);
+// —— 状态栏数据：随编辑器文档/光标回调实时更新 ——
+const char_count = ref(props.modelValue.length);
+const line_count = ref(props.modelValue.split('\n').length);
+const cursor_line = ref(1);
+const cursor_col = ref(1);
+
+// —— 光标处插入 / 包裹选区（改接 mdEditor.ts，直接操作 CodeMirror view）——
+/** 把焦点交回编辑器（工具栏点击后调用，光标停在插入/包裹位置） */
+const focus_editor = (): void => {
+    view?.focus();
 };
 
-const insert_text = (text: string) => {
-    const el = textarea.value;
-    if (!el) {
-        content.value += text;
-        return;
-    }
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    content.value = content.value.slice(0, start) + text + content.value.slice(end);
-    nextTick(() => focus_editor(start + text.length));
+/** 在光标/选区处插入文本（替换选区），随后聚焦编辑器 */
+const insert_text = (text: string): void => {
+    if (!view) return;
+    editor_insert_text(view, text);
+    focus_editor();
 };
 
 /** 用 before/after 包裹选区；无选区时插入 placeholder 并选中它 */
-const wrap_selection = (before: string, after: string, placeholder: string) => {
-    const el = textarea.value;
-    if (!el) {
-        content.value += before + placeholder + after;
-        return;
-    }
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const selected = content.value.slice(start, end) || placeholder;
-    content.value = content.value.slice(0, start) + before + selected + after + content.value.slice(end);
-    nextTick(() => focus_editor(start + before.length, start + before.length + selected.length));
+const wrap_selection = (before: string, after: string, placeholder: string): void => {
+    if (!view) return;
+    editor_wrap_selection(view, before, after, placeholder);
+    focus_editor();
 };
 
 /** 给光标所在行加前缀（标题/列表/引用） */
-const prefix_line = (prefix: string) => {
-    const el = textarea.value;
-    if (!el) {
-        content.value = prefix + content.value;
-        return;
-    }
-    const caret = el.selectionStart;
-    const line_start = content.value.lastIndexOf('\n', caret - 1) + 1;
-    content.value = content.value.slice(0, line_start) + prefix + content.value.slice(line_start);
-    nextTick(() => focus_editor(caret + prefix.length));
+const prefix_line = (prefix: string): void => {
+    if (!view) return;
+    editor_prefix_line(view, prefix);
+    focus_editor();
 };
+
+// —— 编辑区内核：CodeMirror 6 挂载 / v-model 防回环同步 / 销毁 ——
+/** 文档变化回调（仅 docChanged 触发）：回写 v-model 并同步状态栏统计 */
+const on_doc_change = (doc: string): void => {
+    char_count.value = doc.length;
+    line_count.value = doc.split('\n').length;
+    emit('update:modelValue', doc);
+};
+
+/** 光标/选区变化回调：同步状态栏行、列（1-based） */
+const on_cursor_change = (line: number, column: number): void => {
+    cursor_line.value = line;
+    cursor_col.value = column;
+};
+
+/** 挂载 CodeMirror：文档初值取 v-model，扩展来自 mdEditor.ts（补全/按键/主题） */
+onMounted((): void => {
+    if (!editor_host.value) return;
+    view = new EditorView({
+        state: EditorState.create({
+            doc: props.modelValue,
+            extensions: build_editor_extensions({ on_doc_change, on_cursor_change }),
+        }),
+        parent: editor_host.value,
+    });
+});
+
+onBeforeUnmount((): void => {
+    view?.destroy();
+    view = null;
+});
+
+// 防回环：仅外部 v-model 与编辑器文档不一致时才全文替换；emit 回写触发的 watch 因相等直接跳过，
+// 连续输入不抖动、光标不跳
+watch(() => props.modelValue, (value: string): void => {
+    if (view && value !== view.state.doc.toString()) {
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
+    }
+});
+
+// v-show 切模式反复隐藏/显示后让 CM 重新测量，避免行号/光标错位（内容不受影响）
+watch(mode, (): void => {
+    nextTick(() => view?.requestMeasure());
+});
 
 // —— 素材面板：图片库 / 附件库（同一面板，按类型切换）——
 const panel_kind = ref<'image' | 'document' | null>(null);
@@ -103,9 +142,9 @@ const document_uploading = ref(false);
 const panel_error = ref('');
 let list_seq = 0;
 
-const is_image = computed(() => panel_kind.value === 'image');
+const is_image = computed((): boolean => panel_kind.value === 'image');
 
-const toggle_panel = (kind: 'image' | 'document') => {
+const toggle_panel = (kind: 'image' | 'document'): void => {
     panel_kind.value = panel_kind.value === kind ? null : kind;
     panel_error.value = '';
     if (panel_kind.value === 'image' && image_list.value.length === 0) fetch_list();
@@ -113,7 +152,7 @@ const toggle_panel = (kind: 'image' | 'document') => {
 };
 
 /** 按当前面板类型拉取素材列表（GET /image/ 或 /document/，均为上传时间倒序） */
-const fetch_list = async () => {
+const fetch_list = async (): Promise<void> => {
     const kind = panel_kind.value;
     if (!kind) return;
     const request_seq = ++list_seq;
@@ -137,17 +176,17 @@ const fetch_list = async () => {
 };
 
 /** 插入 `![原文件名](slug)`：预览与详情页都会补成 /api/image/slug 直接显示 */
-const insert_image = (image: { slug: string, raw_filename: string }) => {
+const insert_image = (image: { slug: string, raw_filename: string }): void => {
     insert_text(`![${image.raw_filename}](${image.slug})`);
 };
 
 /** 插入 `[原文件名](slug)`：预览与详情页补成 /api/document/slug，详情页自动带类型图标 */
-const insert_document = (doc: { slug: string, raw_filename: string }) => {
+const insert_document = (doc: { slug: string, raw_filename: string }): void => {
     insert_text(`[${doc.raw_filename}](${doc.slug})`);
 };
 
 /** 面板内上传：图片与文档走各自接口，成功后插入并刷新列表 */
-const pick_upload = async (event: Event) => {
+const pick_upload = async (event: Event): Promise<void> => {
     const kind = panel_kind.value;
     if (!kind) return;
     const input = event.target as HTMLInputElement;
@@ -209,6 +248,8 @@ const pick_upload = async (event: Event) => {
                 @click="prefix_line('> ')">引用</button>
             <button type="button" class="btn btn-ghost btn-xs" title="链接"
                 @click="wrap_selection('[', '](https://)', '链接文字')">链接</button>
+            <button type="button" class="btn btn-ghost btn-xs" title="高亮"
+                @click="wrap_selection('==', '==', '高亮文本')">高亮</button>
 
             <div class="divider divider-horizontal m-0"></div>
 
@@ -218,10 +259,6 @@ const pick_upload = async (event: Event) => {
             <button type="button" class="btn btn-ghost btn-xs"
                 :class="panel_kind === 'document' ? 'btn-primary btn-soft' : ''"
                 title="从本站附件库插入文档，或直接上传" @click="toggle_panel('document')">文档</button>
-
-            <span class="ml-auto text-xs text-base-content/55">
-                {{ content.length }} 字符 · Markdown
-            </span>
         </div>
 
         <!-- 素材面板：点击条目插入到光标处，或直接上传新素材 -->
@@ -297,9 +334,15 @@ const pick_upload = async (event: Event) => {
 
         <!-- 编辑 / 预览区 -->
         <div class="grid gap-3" :class="mode === 'split' ? 'md:grid-cols-2' : 'grid-cols-1'">
-            <textarea v-show="mode !== 'preview'" ref="textarea" v-model="content" rows="14"
-                placeholder="在此输入 Markdown 正文，右侧实时预览；相对路径图片/附件会自动补全为站内地址"
-                class="textarea w-full font-mono text-sm leading-6 resize-y"></textarea>
+            <!-- 编辑区：CodeMirror 6 + 状态栏；v-show 保挂载，切模式不丢内容 -->
+            <div v-show="mode !== 'preview'"
+                class="flex flex-col rounded-lg border border-base-300 bg-base-100">
+                <div ref="editor_host" class="editor-host flex min-h-[260px] max-h-[60vh] flex-col"></div>
+                <div class="flex justify-between border-t border-base-300 px-1 py-1 text-xs text-base-content/55">
+                    <span>{{ char_count }} 字符 · {{ line_count }} 行</span>
+                    <span>行 {{ cursor_line }}，列 {{ cursor_col }}</span>
+                </div>
+            </div>
 
             <div v-show="mode !== 'edit'"
                 class="h-[360px] overflow-y-auto rounded-lg border border-base-300 bg-base-100 px-4 py-3">
@@ -319,6 +362,14 @@ const pick_upload = async (event: Event) => {
 </template>
 
 <style scoped>
+/* 自适应高度链：editor-host 的 min-h/max-h 经 flex 传给 .cm-editor/.cm-scroller，
+   内容增长到上限后由 .cm-scroller（mdEditor.ts 主题 overflow:auto）内部滚动 */
+.editor-host :deep(.cm-editor),
+.editor-host :deep(.cm-scroller) {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
 /* 预览里的文档类型图标：prose-img 会把 img 压成块级，这里强制行内贴合文件名 */
 :deep(.prose img.doc-icon) {
     display: inline-block;
