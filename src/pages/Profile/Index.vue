@@ -11,6 +11,7 @@ import { useInfiniteSentinel } from '@/composables/useInfiniteSentinel';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import apiService from '@/utils/apiService';
+import { level_badge_class } from '@/common/levels';
 import type { UserProfilePoints } from '@/types/point';
 
 const route = useRoute();
@@ -125,7 +126,8 @@ onMounted(
                                     {{ nickname_text(user_id) }}
                                 </h1>
                                 <img class="h-5 w-5 shrink-0" src="/icon/v.png" alt="认证">
-                                <span v-if="points" class="badge badge-primary badge-sm shrink-0 whitespace-nowrap">
+                                <span v-if="points" class="badge badge-sm shrink-0 whitespace-nowrap"
+                                    :class="level_badge_class(points.level)">
                                     Lv{{ points.level }} · {{ points.level_name }}
                                 </span>
                             </div>

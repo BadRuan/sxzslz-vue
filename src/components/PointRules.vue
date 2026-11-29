@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import apiService from '@/utils/apiService';
+import { level_badge_class, level_label } from '@/common/levels';
 import type { PointRules, RuleMilestones } from '@/types/point';
 
 /**
@@ -113,7 +114,8 @@ const cap_text = (cap: number | null) => (cap === null ? '不限' : `${cap} 分/
                             <tbody>
                                 <tr v-for="(level, index) in rules.levels" :key="level.threshold">
                                     <td>
-                                        <span class="badge badge-sm badge-ghost whitespace-nowrap">Lv{{ index + 1 }}</span>
+                                        <span class="badge badge-sm whitespace-nowrap"
+                                            :class="level_badge_class(index + 1)">{{ level_label(index + 1) }}</span>
                                     </td>
                                     <td>{{ level.name }}</td>
                                     <td class="num text-right">{{ level.threshold }}</td>

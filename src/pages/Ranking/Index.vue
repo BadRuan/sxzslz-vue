@@ -4,6 +4,7 @@ import EmptyState from '@/components/EmptyState.vue';
 import PointRules from '@/components/PointRules.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import { useAuthStore } from '@/store/auth';
+import { level_badge_class } from '@/common/levels';
 import apiService from '@/utils/apiService';
 import { api_error_detail } from '@/utils/apiError';
 import type { PointSummary, RankingItem, RankingPeriod, RankingResponse } from '@/types/point';
@@ -13,9 +14,6 @@ const PERIODS: { value: RankingPeriod, label: string }[] = [
     { value: 'month', label: '月榜' },
     { value: 'total', label: '总榜' },
 ];
-
-// 等级阈值（与后端 level_of 一致）：仅用于「我的积分」进度条定位当前区间
-const LEVEL_THRESHOLDS = [0, 100, 500, 2000, 5000, 10000];
 
 const auth_store = useAuthStore();
 const period = ref<RankingPeriod>('day');
@@ -27,7 +25,8 @@ const error_message = ref('');
 const mine = ref<PointSummary | null>(null);
 const mine_loading = ref(false);
 
-const level_floor = computed(() => LEVEL_THRESHOLDS[(mine.value?.level ?? 1) - 1] ?? 0);
+// 当前档门槛由后端 level_points 给出，前端不再维护阈值副本
+const level_floor = computed(() => mine.value?.level_points ?? 0);
 const level_progress = computed(() => {
     const summary = mine.value;
     if (!summary) return 0;
@@ -42,6 +41,9 @@ const points_to_next = computed(() => {
     if (!summary || summary.next_level_points === null) return 0;
     return Math.max(0, summary.next_level_points - summary.total_points);
 });
+
+/** 满级：next_level_points 为 null，进度 100%，进度条弹跳一次 */
+const is_max_level = computed(() => mine.value?.next_level_points === null);
 
 // 快速切换 tab 时丢弃过期响应，避免旧周期结果覆盖当前选中周期
 let ranking_seq = 0;
@@ -127,7 +129,7 @@ const row_class = (rank: number) => {
                                 <span class="text-sm text-base-content/55">分</span>
                             </p>
                         </div>
-                        <span class="badge badge-primary whitespace-nowrap">
+                        <span class="badge whitespace-nowrap" :class="level_badge_class(mine.level)">
                             Lv{{ mine.level }} · {{ mine.level_name }}
                         </span>
                     </div>
@@ -156,7 +158,8 @@ const row_class = (rank: number) => {
                         <span v-if="mine.next_level_points !== null">距 Lv{{ mine.level + 1 }} 还差 {{ points_to_next }} 分</span>
                         <span v-else>已达最高等级</span>
                     </div>
-                    <progress class="progress progress-primary mt-1.5 h-1.5" :value="level_progress" max="100"></progress>
+                    <progress class="progress progress-primary mine-progress mt-1.5 h-1.5"
+                        :class="{ 'is-max': is_max_level }" :value="level_progress" max="100"></progress>
                 </div>
             </section>
 
@@ -179,7 +182,7 @@ const row_class = (rank: number) => {
                     <button type="button" class="btn btn-xs" @click="fetch_ranking">重试</button>
                 </p>
 
-                <div class="overflow-x-auto">
+                <div :key="period" class="ranking-fade-in overflow-x-auto">
                     <table class="table text-sm">
                         <thead class="border-b border-base-300 text-base-content/60">
                             <tr class="text-center">
@@ -206,11 +209,13 @@ const row_class = (rank: number) => {
                                         description="还没有人获得积分，发布第一篇文章即可上榜。" />
                                 </td>
                             </tr>
-                            <tr v-for="item in items" :key="item.user_id" class="text-center link-transition hover:bg-base-200/60"
-                                :class="row_class(item.rank)">
+                            <tr v-for="(item, index) in items" :key="item.user_id"
+                                class="ranking-row text-center link-transition hover:bg-base-200/60"
+                                :class="row_class(item.rank)"
+                                :style="{ '--row-i': Math.min(index, 20) }">
                                 <td class="px-4 py-3.5">
                                     <span v-if="item.rank <= 3" class="badge badge-sm font-semibold"
-                                        :class="rank_badge(item.rank)">{{ item.rank }}</span>
+                                        :class="[rank_badge(item.rank), { 'medal-float': item.rank <= 3 }]">{{ item.rank }}</span>
                                     <span v-else class="num text-base-content/60">{{ item.rank }}</span>
                                 </td>
                                 <td class="px-4 py-3.5 text-left">
@@ -221,7 +226,7 @@ const row_class = (rank: number) => {
                                     </RouterLink>
                                 </td>
                                 <td class="px-4 py-3.5">
-                                    <span class="badge badge-sm badge-ghost whitespace-nowrap">
+                                    <span class="badge badge-sm whitespace-nowrap" :class="level_badge_class(item.level)">
                                         Lv{{ item.level }} · {{ item.level_name }}
                                     </span>
                                 </td>
@@ -247,3 +252,100 @@ const row_class = (rank: number) => {
         </div>
     </main>
 </template>
+
+<style scoped>
+/* 榜单行：逐行淡入上浮，30ms 递进，封顶 600ms（最多 20 行） */
+.ranking-row {
+    animation: ranking-row-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: min(calc(var(--row-i, 0) * 30ms), 600ms);
+}
+
+@keyframes ranking-row-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* 切日/月/总榜：整表重挂载后淡入 */
+.ranking-fade-in {
+    animation: ranking-table-in 260ms ease-out both;
+}
+
+@keyframes ranking-table-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+/* 前三名奖牌：轻微浮动 + 光晕 */
+.medal-float {
+    animation: medal-float 2.8s ease-in-out infinite;
+}
+
+@keyframes medal-float {
+    0%,
+    100% {
+        transform: translateY(0);
+        box-shadow: 0 0 0 0 transparent;
+    }
+
+    50% {
+        transform: translateY(-3px);
+        box-shadow: 0 0 10px 1px color-mix(in oklab, currentColor 40%, transparent);
+    }
+}
+
+/* 我的积分进度：daisyUI 原生已带 0.3s，这里放慢到 600ms 更易读 */
+.mine-progress::-webkit-progress-value {
+    transition: inline-size 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mine-progress::-moz-progress-bar {
+    transition: inline-size 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 满级：进度条一次性弹跳（class 挂载时触发一次） */
+.mine-progress.is-max {
+    transform-origin: left center;
+    animation: level-max-pop 700ms cubic-bezier(0.34, 1.56, 0.64, 1) 1;
+}
+
+@keyframes level-max-pop {
+    0% {
+        transform: scaleX(1);
+    }
+
+    40% {
+        transform: scaleX(1.04);
+    }
+
+    100% {
+        transform: scaleX(1);
+    }
+}
+
+/* 用户偏好减少动态：全部关闭 */
+@media (prefers-reduced-motion: reduce) {
+    .ranking-row,
+    .ranking-fade-in,
+    .medal-float,
+    .mine-progress.is-max {
+        animation: none !important;
+    }
+
+    .mine-progress::-webkit-progress-value,
+    .mine-progress::-moz-progress-bar {
+        transition: none !important;
+    }
+}
+</style>
