@@ -77,3 +77,45 @@ export interface PointAdjustInput {
     points: number,
     reason: string,
 }
+
+/** GET /points/rules 的单项行为分（daily_cap 为 null 表示不限） */
+export interface RuleBehavior {
+    action: string,
+    label: string,
+    points: number,
+    daily_cap: number | null,
+}
+
+/** 里程碑：累计动作值达到 threshold 时一次性奖励 points */
+export interface RuleMilestone {
+    threshold: number,
+    points: number,
+}
+
+/** 四类里程碑 */
+export interface RuleMilestones {
+    view: RuleMilestone[],
+    like: RuleMilestone[],
+    publish: RuleMilestone[],
+    streak: RuleMilestone[],
+}
+
+/** 等级档位：total_points 达到 threshold 即该等级 */
+export interface RuleLevel {
+    threshold: number,
+    name: string,
+}
+
+/** 质量系数说明 */
+export interface RuleQuality {
+    formula: string,
+    max: number,
+}
+
+/** GET /points/rules：行为分 / 里程碑 / 等级 / 质量系数 */
+export interface PointRules {
+    behaviors: RuleBehavior[],
+    milestones: RuleMilestones,
+    levels: RuleLevel[],
+    quality: RuleQuality,
+}
