@@ -30,6 +30,7 @@ import {
  * - 工具栏：加粗/斜体/标题/列表/引用/链接/高亮包裹选区
  * - 图片库：选择站内已上传图片或直接上传，插入 ![原文件名](slug)
  * - 附件库：选择站内已上传文档或直接上传，插入 [原文件名](slug)（详情页会带类型图标）
+ * - 拖拽上传：拖图片/文档到组件内校验后上传，按落点插入 ![原文件名](slug) / [原文件名](slug)
  */
 const props = defineProps<{
     /** v-model：Markdown 原文 */
@@ -216,10 +217,117 @@ const pick_upload = async (event: Event): Promise<void> => {
         else document_uploading.value = false;
     }
 };
+
+// —— 拖拽上传：拖文件进组件校验后上传，在落点插入 ![文件名](slug) / [文件名](slug) ——
+/** 拖拽悬停深度：dragenter/dragleave 在子元素间穿梭也成对触发，计数器防遮罩闪烁 */
+let drag_depth = 0;
+/** 编辑区拖拽高亮遮罩（仅拖文件时显示，拖动文字不显示） */
+const dragging = ref(false);
+/** 拖拽上传失败提示（行内展示；多条失败用分号合并，不互相覆盖） */
+const drop_error = ref('');
+/** 上传进度（状态栏显示「上传中 n/m」）；空闲时 upload_total 为 0 */
+const upload_total = ref(0);
+const upload_index = ref(0);
+
+/** 是否为文件拖拽（编辑器内部拖动文字不触发上传遮罩与拦截） */
+const is_file_drag = (event: DragEvent): boolean =>
+    Array.from(event.dataTransfer?.types ?? []).includes('Files');
+
+/**
+ * 拖过：仅文件拖拽取消默认动作（表示接受拖放）；非文件拖拽（网页链接/元素）不拦截，
+ * 否则整个组件都会接受 drop，落点在编辑区外时 drop 默认动作会导航到被拖 URL 丢失未保存内容
+ */
+const on_drag_over = (event: DragEvent): void => {
+    if (!is_file_drag(event)) return;
+    event.preventDefault();
+};
+
+/** 拖入：文件拖拽计数 +1 并点亮高亮遮罩 */
+const on_drag_enter = (event: DragEvent): void => {
+    if (!is_file_drag(event)) return;
+    event.preventDefault();
+    drag_depth += 1;
+    dragging.value = true;
+};
+
+/** 拖离：计数归零才熄灭遮罩（子元素 dragleave 不会误灭） */
+const on_drag_leave = (event: DragEvent): void => {
+    if (!is_file_drag(event)) return;
+    drag_depth = Math.max(0, drag_depth - 1);
+    if (drag_depth === 0) dragging.value = false;
+};
+
+/** 追加一条拖拽失败提示（分号连接，保留同批所有失败原因） */
+const append_drop_error = (message: string): void => {
+    drop_error.value = drop_error.value ? `${drop_error.value}；${message}` : message;
+};
+
+/**
+ * 单文件拖拽上传：validate_images 通过走 /image/，否则 validate_documents 通过走 /document/，
+ * 两者都不通过记 drop_error。成功在 pos 处插入并返回插入文本（调用方据此顺延下一插入点），
+ * 失败返回 null；上传/校验失败均不影响同批其余文件。
+ */
+const upload_dropped_file = async (file: File, pos: number): Promise<string | null> => {
+    const image_error = validate_images([file]);
+    const document_error = validate_documents([file]);
+    let kind: 'image' | 'document';
+    if (image_error === null) kind = 'image';
+    else if (document_error === null) kind = 'document';
+    else {
+        // 两个白名单都不通过：图片类文件展示图片规则文案，其余展示文档规则文案
+        append_drop_error(file.type.startsWith('image/') ? image_error : document_error);
+        return null;
+    }
+    try {
+        const res = await apiService.uploadWithProgress(kind === 'image' ? '/image/' : '/document/', file, {});
+        const text = kind === 'image' ? `![${file.name}](${res.slug})` : `[${file.name}](${res.slug})`;
+        if (!view) return null;
+        // 上传耗时期间用户继续编辑可能缩短文档，pos 超出末尾时 insert_text 会抛 RangeError
+        pos = Math.min(pos, view.state.doc.length);
+        editor_insert_text(view, text, pos);
+        return text;
+    } catch (error) {
+        append_drop_error(api_error_detail(error, kind === 'image' ? '图片上传失败' : '文档上传失败'));
+        return null;
+    }
+};
+
+/**
+ * 拖放处理：落点取坐标命中的文档位置，命不中（预览区等）回退当前选区 head；
+ * 逐文件顺序上传，插入位置顺延到上一次插入末尾（含 Markdown 文本长度偏移）。
+ * 仅拦截文件拖拽；编辑器内拖动文字仍走 CodeMirror 默认行为
+ * （其内置 drop 会把文件当文本读入，故文件拖拽须在捕获阶段 stopPropagation）。
+ */
+const on_drop = async (event: DragEvent): Promise<void> => {
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    drag_depth = 0;
+    dragging.value = false;
+    if (files.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!view) return;
+
+    let pos = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
+    drop_error.value = '';
+    upload_total.value = files.length;
+    try {
+        let index = 0;
+        for (const file of files) {
+            index += 1;
+            upload_index.value = index;
+            const inserted = await upload_dropped_file(file, pos);
+            if (inserted !== null) pos += inserted.length;
+        }
+    } finally {
+        upload_total.value = 0;
+        upload_index.value = 0;
+    }
+};
 </script>
 
 <template>
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-3" @dragenter="on_drag_enter" @dragover="on_drag_over"
+        @dragleave="on_drag_leave" @drop.capture="on_drop">
         <!-- 工具栏：编辑/分栏/预览 切换 + 快捷操作 + 素材入口 -->
         <div class="flex flex-wrap items-center gap-2">
             <div class="join">
@@ -333,13 +441,23 @@ const pick_upload = async (event: Event): Promise<void> => {
         </div>
 
         <!-- 编辑 / 预览区 -->
-        <div class="grid gap-3" :class="mode === 'split' ? 'md:grid-cols-2' : 'grid-cols-1'">
+        <div class="relative grid gap-3" :class="mode === 'split' ? 'md:grid-cols-2' : 'grid-cols-1'">
+            <!-- 拖拽高亮遮罩：拖文件进入组件期间提示松开位置，松开即消失 -->
+            <div v-if="dragging"
+                class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5">
+                <span class="rounded-md bg-base-100/90 px-3 py-1.5 text-sm text-primary shadow">
+                    松开鼠标，上传图片/文档到此处
+                </span>
+            </div>
             <!-- 编辑区：CodeMirror 6 + 状态栏；v-show 保挂载，切模式不丢内容 -->
             <div v-show="mode !== 'preview'"
                 class="flex flex-col rounded-lg border border-base-300 bg-base-100">
                 <div ref="editor_host" class="editor-host flex min-h-[260px] max-h-[60vh] flex-col"></div>
                 <div class="flex justify-between border-t border-base-300 px-1 py-1 text-xs text-base-content/55">
-                    <span>{{ char_count }} 字符 · {{ line_count }} 行</span>
+                    <span>
+                        {{ char_count }} 字符 · {{ line_count }} 行<template
+                            v-if="upload_total > 0"> · 上传中 {{ upload_index }}/{{ upload_total }}</template>
+                    </span>
                     <span>行 {{ cursor_line }}，列 {{ cursor_col }}</span>
                 </div>
             </div>
@@ -358,6 +476,9 @@ const pick_upload = async (event: Event): Promise<void> => {
                     v-html="preview_html"></div>
             </div>
         </div>
+
+        <!-- 拖拽上传失败提示（行内） -->
+        <p v-if="drop_error" class="text-xs text-error">{{ drop_error }}</p>
     </div>
 </template>
 
