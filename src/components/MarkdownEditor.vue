@@ -99,6 +99,42 @@ const on_cursor_change = (line: number, column: number): void => {
     cursor_col.value = column;
 };
 
+// —— 分栏双向同步滚动：编辑区 scrollDOM ↔ 预览容器按滚动比例映射，仅 mode === 'split' 生效 ——
+const preview_box = ref<HTMLDivElement | null>(null);
+/** 方向锁：程序化写对方 scrollTop 前置位、requestAnimationFrame 后解除；锁内忽略 scroll 事件防回环 */
+let scroll_lock = false;
+/** rAF 节流句柄（0 = 无待执行同步）：同一帧多次 scroll 只在帧末按最新位置同步一次 */
+let editor_scroll_raf = 0;
+let preview_scroll_raf = 0;
+
+/** 按滚动比例把 from 位置映射写入 to（ratio = scrollTop/(scrollHeight-clientHeight)）；任一端无滚动余量不动作 */
+const sync_scroll_ratio = (from: HTMLElement, to: HTMLElement): void => {
+    const from_span = from.scrollHeight - from.clientHeight;
+    const to_span = to.scrollHeight - to.clientHeight;
+    if (from_span <= 0 || to_span <= 0) return;
+    scroll_lock = true;
+    to.scrollTop = (from.scrollTop / from_span) * to_span;
+    requestAnimationFrame((): void => {
+        scroll_lock = false;
+    });
+};
+
+const on_editor_scroll = (): void => {
+    if (scroll_lock || mode.value !== 'split' || editor_scroll_raf) return;
+    editor_scroll_raf = requestAnimationFrame((): void => {
+        editor_scroll_raf = 0;
+        if (view && preview_box.value) sync_scroll_ratio(view.scrollDOM, preview_box.value);
+    });
+};
+
+const on_preview_scroll = (): void => {
+    if (scroll_lock || mode.value !== 'split' || preview_scroll_raf) return;
+    preview_scroll_raf = requestAnimationFrame((): void => {
+        preview_scroll_raf = 0;
+        if (view && preview_box.value) sync_scroll_ratio(preview_box.value, view.scrollDOM);
+    });
+};
+
 /** 挂载 CodeMirror：文档初值取 v-model，扩展来自 mdEditor.ts（补全/按键/主题） */
 onMounted((): void => {
     if (!editor_host.value) return;
@@ -109,9 +145,16 @@ onMounted((): void => {
         }),
         parent: editor_host.value,
     });
+    // 同步滚动监听：挂载成对添加（passive），onBeforeUnmount 成对移除
+    view.scrollDOM.addEventListener('scroll', on_editor_scroll, { passive: true });
+    preview_box.value?.addEventListener('scroll', on_preview_scroll, { passive: true });
 });
 
 onBeforeUnmount((): void => {
+    if (editor_scroll_raf) cancelAnimationFrame(editor_scroll_raf);
+    if (preview_scroll_raf) cancelAnimationFrame(preview_scroll_raf);
+    view?.scrollDOM.removeEventListener('scroll', on_editor_scroll);
+    preview_box.value?.removeEventListener('scroll', on_preview_scroll);
     view?.destroy();
     view = null;
 });
@@ -462,7 +505,7 @@ const on_drop = async (event: DragEvent): Promise<void> => {
                 </div>
             </div>
 
-            <div v-show="mode !== 'edit'"
+            <div v-show="mode !== 'edit'" ref="preview_box"
                 class="h-[360px] overflow-y-auto rounded-lg border border-base-300 bg-base-100 px-4 py-3">
                 <p v-if="!content.trim()" class="text-sm text-base-content/55">暂无内容，输入 Markdown 后此处实时预览。</p>
                 <div v-else class="prose prose-sm max-w-none
