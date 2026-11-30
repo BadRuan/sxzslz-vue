@@ -3,10 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import { useBaseinfoStore } from '@/store/base';
-import { useAuthStore } from '@/store/auth';
 import { name_category_id, to_second_level_id } from '@/utils/category';
 import { CATEGORY_NAMES } from '@/utils/categoryConfig';
-import { useClickOutside } from '@/composables/useClickOutside';
 
 const baseinfo_store = useBaseinfoStore();
 const { categories } = storeToRefs(baseinfo_store);
@@ -14,21 +12,12 @@ const { categories } = storeToRefs(baseinfo_store);
 const news_category_id = computed(() =>
     to_second_level_id(categories.value, name_category_id(categories.value, CATEGORY_NAMES.news)));
 
-const auth_store = useAuthStore();
-
 // —— 导航栏快捷搜索：只负责跳转到站内搜索页，具体检索与高亮在 Search 页 ——
 const router = useRouter();
 const route = useRoute();
 const search_keyword = ref('');
 const mobile_open = ref(false);
 const scrolled = ref(false);
-const user_menu_open = ref(false);
-const user_menu_ref = ref<HTMLElement | null>(null);
-
-// 点击外部关闭用户菜单
-useClickOutside(user_menu_ref, () => {
-    user_menu_open.value = false;
-});
 
 const submit_search = () => {
     const keyword = search_keyword.value.trim();
@@ -66,8 +55,6 @@ onBeforeUnmount(() => {
                 </p>
                 <div class="flex items-center gap-5 text-neutral-content/70">
                     <RouterLink :to="{ name: 'Search' }" class="link-transition hover:text-white">站内搜索</RouterLink>
-                    <span class="h-3 w-px bg-white/15" aria-hidden="true"></span>
-                    <RouterLink :to="{ name: 'AdminLogin' }" class="link-transition hover:text-white">管理入口</RouterLink>
                 </div>
             </div>
         </div>
@@ -139,63 +126,6 @@ onBeforeUnmount(() => {
                                 stroke-linecap="round"></path>
                         </svg>
                     </RouterLink>
-
-                    <!-- 用户菜单（登录后显示积分） -->
-                    <div v-if="auth_store.user" class="relative">
-                        <button type="button" class="btn btn-ghost btn-sm gap-1.5 rounded-lg text-base-content/70 hover:text-base-content"
-                            @click="user_menu_open = !user_menu_open" aria-label="用户菜单" :aria-expanded="user_menu_open">
-                            <div class="avatar avatar-placeholder">
-                                <div class="w-7 rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                                    {{ auth_store.user.nickname.trim().charAt(0) || '用' }}
-                                </div>
-                            </div>
-                            <span class="hidden sm:inline-block max-w-[7rem] truncate text-sm font-medium">{{ auth_store.user.nickname }}</span>
-                            <span v-if="auth_store.hasPoints" class="badge badge-sm badge-ghost whitespace-nowrap">
-                                {{ auth_store.pointsDisplay }}
-                            </span>
-                            <svg class="h-3.5 w-3.5 text-base-content/50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <path d="M6 9l6 6 6-6" />
-                            </svg>
-                        </button>
-
-                        <!-- 下拉菜单 -->
-                        <Transition name="fade">
-                            <div ref="user_menu_ref" v-show="user_menu_open" class="absolute right-0 top-full mt-1.5 min-w-[16rem] rounded-lg border border-base-300 bg-base-100 shadow-lg py-1.5 z-50">
-                                <div class="px-3 py-2 border-b border-base-300">
-                                    <p class="text-sm font-medium text-base-content">{{ auth_store.user.nickname }}</p>
-                                    <p class="text-xs text-base-content/50">ID: {{ auth_store.user.id }}</p>
-                                </div>
-                                <div class="px-3 py-2 border-b border-base-300" v-if="auth_store.hasPoints">
-                                    <p class="text-xs text-base-content/50">总积分</p>
-                                    <p class="text-lg font-semibold text-base-content">{{ auth_store.points?.total_points }}</p>
-                                    <p class="text-xs text-base-content/60 mt-0.5">
-                                        {{ auth_store.points?.level_name }} (Lv.{{ auth_store.points?.level }})
-                                    </p>
-                                    <p class="text-xs text-base-content/50 mt-0.5">今日得分: {{ auth_store.points?.today_points }} | 连续登录: {{ auth_store.points?.login_streak }} 天</p>
-                                </div>
-                                <div class="px-3 py-2 border-b border-base-300">
-                                    <RouterLink to="/profile" class="flex items-center gap-2 text-sm text-base-content hover:text-primary" @click="user_menu_open = false">
-                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
-                                        个人中心
-                                    </RouterLink>
-                                    <RouterLink to="/ranking" class="flex items-center gap-2 text-sm text-base-content hover:text-primary mt-1.5" @click="user_menu_open = false">
-                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
-                                        积分榜
-                                    </RouterLink>
-                                </div>
-                                <div v-if="auth_store.is_superuser" class="px-3 py-2 border-b border-base-300">
-                                    <RouterLink to="/admin" class="flex items-center gap-2 text-sm text-primary hover:text-primary/80" @click="user_menu_open = false">
-                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2" /><path d="M8 21h8" /><path d="M12 17v4" /></svg>
-                                        管理后台
-                                    </RouterLink>
-                                </div>
-                                <button class="w-full px-3 py-2 text-left text-sm text-error hover:bg-error/10" @click="auth_store.logout(); user_menu_open = false">
-                                    <svg class="h-4 w-4 inline-block mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 20H6a2 2 0 01-2-2V6a2 2 0 012-2h6" /></svg>
-                                    退出登录
-                                </button>
-                            </div>
-                        </Transition>
-                    </div>
 
                     <!-- 移动端菜单开关 -->
                     <button type="button" class="btn btn-ghost btn-sm btn-circle md:hidden" aria-label="打开导航菜单"

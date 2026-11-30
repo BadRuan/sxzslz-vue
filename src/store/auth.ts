@@ -83,10 +83,10 @@ export const useAuthStore = defineStore('auth', () => {
     /** 是否已有积分数据 */
     const hasPoints = computed(() => points.value !== null);
 
-    /** 积分显示文本：总积分 + 等级 */
+    /** 积分显示文本：中文口径「总积分 N · Lv.X 等级名」，前台不再展示，仅后台右上角使用 */
     const pointsDisplay = computed(() => {
         if (!points.value) return '';
-        return `${points.value.total_points}pts Lv.${points.value.level} ${points.value.level_name}`;
+        return `总积分 ${points.value.total_points} · Lv.${points.value.level} ${points.value.level_name}`;
     });
 
     const is_logged_in = () => get_token() !== null;
