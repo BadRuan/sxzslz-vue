@@ -246,7 +246,7 @@ const row_class = (rank: number) => {
             </section>
 
             <!-- 规则说明：随榜单页一起提供，避免用户跳到后台才能看到分值口径 -->
-            <PointRules class="mt-6" />
+            <PointRules class="mt-6" open />
 
             <p v-if="mine_loading" class="sr-only" role="status">正在加载我的积分</p>
         </div>

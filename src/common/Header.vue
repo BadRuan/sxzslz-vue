@@ -140,6 +140,10 @@ onBeforeUnmount(() => {
                         </svg>
                     </RouterLink>
 
+                    <!-- 管理入口：顶部条之外的第二入口，常显（登录与否都可见），紧邻搜索区 -->
+                    <RouterLink :to="{ name: 'AdminLogin' }"
+                        class="btn btn-ghost btn-sm text-base-content/70 hover:text-primary">管理入口</RouterLink>
+
                     <!-- 用户菜单（登录后显示积分） -->
                     <div v-if="auth_store.user" class="relative">
                         <button type="button" class="btn btn-ghost btn-sm gap-1.5 rounded-lg text-base-content/70 hover:text-base-content"
@@ -195,11 +199,6 @@ onBeforeUnmount(() => {
                                 </button>
                             </div>
                         </Transition>
-                    </div>
-
-                    <!-- 未登录：显示登录/注册入口 -->
-                    <div v-else class="flex items-center gap-1.5">
-                        <RouterLink :to="{ name: 'AdminLogin' }" class="btn btn-ghost btn-sm text-base-content/70 hover:text-primary">管理入口</RouterLink>
                     </div>
 
                     <!-- 移动端菜单开关 -->
