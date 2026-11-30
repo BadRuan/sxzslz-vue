@@ -83,12 +83,6 @@ export const useAuthStore = defineStore('auth', () => {
     /** 是否已有积分数据 */
     const hasPoints = computed(() => points.value !== null);
 
-    /** 积分显示文本：中文口径「总积分 N · Lv.X 等级名」，前台不再展示，仅后台右上角使用 */
-    const pointsDisplay = computed(() => {
-        if (!points.value) return '';
-        return `总积分 ${points.value.total_points} · Lv.${points.value.level} ${points.value.level_name}`;
-    });
-
     const is_logged_in = () => get_token() !== null;
 
     const login = async (username: string, password: string) => {
@@ -232,7 +226,6 @@ export const useAuthStore = defineStore('auth', () => {
         is_superuser,
         is_normal_user,
         hasPoints,
-        pointsDisplay,
         is_logged_in,
         login,
         fetchMe,

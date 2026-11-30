@@ -15,11 +15,41 @@ const nickname = computed(() => auth_store.user?.nickname ?? '…');
 /** 头像占位：取昵称首字，比通用人形图标更有辨识度 */
 const initial = computed(() => nickname.value.trim().charAt(0) || '管');
 
-/** 积分悬浮明细：今日/本月/连续登录，以及升级所需差额（已是最高等级时不提示） */
+/** 角色文案：与昵称同一行只出现一次，避免「超级管理员」重复占位 */
+const role_text = computed(() =>
+    auth_store.is_superuser ? '超级管理员' : auth_store.is_normal_user ? '普通账号' : '已登录',
+);
+
+const role_badge_class = computed(() =>
+    auth_store.is_superuser
+        ? 'border-primary/20 bg-primary/10 text-primary'
+        : 'border-base-300 text-base-content/60',
+);
+
+/** 等级标签：Lv.5 特约作者 */
+const level_text = computed(() => {
+    const p = auth_store.points;
+    return p === null ? '' : `Lv.${p.level} ${p.level_name}`;
+});
+
+/** 当前等级内升级进度（%）：最高等级时满格 */
+const level_progress = computed(() => {
+    const p = auth_store.points;
+    if (p === null) return 0;
+    if (p.next_level_points === null) return 100;
+    const span = p.next_level_points - p.level_points;
+    if (span <= 0) return 100;
+    const ratio = (p.total_points - p.level_points) / span;
+    return Math.min(100, Math.max(0, Math.round(ratio * 100)));
+});
+
+/** 积分悬浮明细：今日/本月/连续登录，以及升级所需差额 */
 const points_title = computed(() => {
     const p = auth_store.points;
     if (p === null) return '';
-    const gap = p.next_level_points === null ? '' : ` · 距下一等级还差 ${p.next_level_points - p.total_points} 分`;
+    const gap = p.next_level_points === null
+        ? ' · 已达最高等级'
+        : ` · 距下一等级还差 ${p.next_level_points - p.total_points} 分`;
     return `今日 +${p.today_points} · 本月 ${p.month_points} · 连续登录 ${p.login_streak} 天${gap}`;
 });
 
@@ -39,30 +69,32 @@ const handle_logout = () => {
         </div>
 
         <div class="flex shrink-0 items-center gap-2 sm:gap-3">
-            <div class="flex items-center gap-2.5">
+            <!-- 用户：头像 + 昵称 + 角色徽章（角色信息只在此处出现一次） -->
+            <div class="flex items-center gap-2">
                 <div class="avatar avatar-placeholder">
                     <div class="w-8 rounded-full bg-primary/10 text-xs font-semibold text-primary">
                         {{ initial }}
                     </div>
                 </div>
-                <div class="hidden flex-col leading-tight sm:flex">
-                    <span class="max-w-[9rem] truncate text-sm font-medium text-base-content">{{ nickname }}</span>
-                    <span class="text-[0.625rem] text-base-content/50">
-                        {{ auth_store.is_superuser ? '超级管理员' : auth_store.is_normal_user ? '普通账号' : '已登录' }}
-                    </span>
+                <div class="hidden items-center gap-1.5 sm:flex">
+                    <span class="max-w-[8.5rem] truncate text-sm font-medium text-base-content">{{ nickname }}</span>
+                    <span class="badge badge-sm whitespace-nowrap" :class="role_badge_class">{{ role_text }}</span>
                 </div>
-                <span v-if="auth_store.is_superuser"
-                    class="badge badge-sm whitespace-nowrap border-primary/20 bg-primary/10 text-primary">超级管理员</span>
             </div>
 
-            <!-- 积分显示：文案由 store.pointsDisplay 统一为中文口径，此处只补明细提示 -->
-            <div v-if="auth_store.hasPoints"
-                class="hidden items-center gap-2 rounded-lg bg-primary/10 px-2.5 py-1 text-[0.8125rem] font-medium text-primary lg:flex"
-                :title="points_title">
-                <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                </svg>
-                <span class="whitespace-nowrap">{{ auth_store.pointsDisplay }}</span>
+            <!-- 积分：总分 + 等级标签 + 当前等级进度，悬停查看今日/本月/升级差额 -->
+            <div v-if="auth_store.hasPoints" class="hidden w-[13rem] flex-col gap-1.5 lg:flex" :title="points_title">
+                <div class="flex items-center gap-1.5">
+                    <svg class="h-3 w-3 shrink-0 text-warning" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                    </svg>
+                    <span class="text-[0.9375rem] font-semibold leading-none tabular-nums text-base-content">{{ auth_store.points?.total_points }}</span>
+                    <span class="text-[0.625rem] leading-none text-base-content/50">分</span>
+                    <span class="badge badge-sm ml-auto whitespace-nowrap border-primary/20 bg-primary/10 text-primary">
+                        {{ level_text }}
+                    </span>
+                </div>
+                <progress class="progress progress-primary h-1 w-full" :value="level_progress" max="100"></progress>
             </div>
 
             <div class="mx-1 hidden h-6 w-px bg-base-300 sm:block" aria-hidden="true"></div>
