@@ -47,6 +47,15 @@ const handle_logout = () => {
                     class="badge badge-sm whitespace-nowrap border-primary/20 bg-primary/10 text-primary">超级管理员</span>
             </div>
 
+            <!-- 积分显示 -->
+            <div v-if="auth_store.hasPoints" class="hidden items-center gap-2 px-2 py-1 rounded-lg bg-primary/10 text-primary text-sm font-medium sm:flex"
+                :title="`总积分 ${auth_store.points?.total_points} | ${auth_store.points?.level_name} (Lv.${auth_store.points?.level})`">
+                <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                </svg>
+                <span class="whitespace-nowrap">{{ auth_store.pointsDisplay }}</span>
+            </div>
+
             <div class="mx-1 hidden h-6 w-px bg-base-300 sm:block" aria-hidden="true"></div>
 
             <button class="btn btn-ghost btn-sm gap-1.5 rounded-lg text-base-content/60 hover:text-error" @click="handle_logout">

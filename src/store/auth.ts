@@ -3,7 +3,8 @@ import { defineStore } from 'pinia';
 import apiService from '@/utils/apiService';
 import { api_error_detail, api_error_status } from '@/utils/apiError';
 import { get_token, set_token, clear_token } from '@/utils/token';
-import type { PointAdjustInput, PointRecord } from '@/types/point';
+import type { PointAdjustInput, PointRecord, PointSummary } from '@/types/point';
+import { fetchMyPoints } from '@/api/point';
 
 /** TokenOut */
 export interface TokenModel {
@@ -71,12 +72,22 @@ const request_adjust_points = (data: PointAdjustInput) =>
 export const useAuthStore = defineStore('auth', () => {
     const user = ref<AuthUserModel | null>(null);
     const loading = ref(false);
+    const points = ref<PointSummary | null>(null);
 
     /** 是否超级管理员：控制后台差异展示（全站文章、作者/发布时间指定、分类管理） */
     const is_superuser = computed(() => user.value?.is_superuser === true);
 
     /** 是否普通账号（已登录且非超管）：仅本人文章与本人上传可见/可管理 */
     const is_normal_user = computed(() => user.value !== null && !user.value.is_superuser);
+
+    /** 是否已有积分数据 */
+    const hasPoints = computed(() => points.value !== null);
+
+    /** 积分显示文本：总积分 + 等级 */
+    const pointsDisplay = computed(() => {
+        if (!points.value) return '';
+        return `${points.value.total_points}pts Lv.${points.value.level} ${points.value.level_name}`;
+    });
 
     const is_logged_in = () => get_token() !== null;
 
@@ -87,6 +98,8 @@ export const useAuthStore = defineStore('auth', () => {
             set_token(res.access_token);
             // 立即拉取用户信息（含 is_superuser），避免各页面各自等待 fetchMe
             await fetchMe();
+            // 拉取积分信息
+            await fetchPoints();
             return true
         } catch (error: any) {
             throw new Error(api_error_detail(error, '登录失败，请稍后重试'))
@@ -115,13 +128,34 @@ export const useAuthStore = defineStore('auth', () => {
 
     /** 确保用户信息已加载（路由守卫 / 权限判断前调用），无可用 token 时返回 null */
     const ensure_user = async (): Promise<AuthUserModel | null> => {
-        if (user.value !== null) return user.value
-        return fetchMe()
+        if (user.value === null) {
+            const me = await fetchMe()
+            // 登录态下补齐积分（刷新页面后 points 为空）
+            if (me !== null && points.value === null) await fetchPoints()
+            return me
+        }
+        // 命中用户缓存但积分缺失（刷新页面）时静默补齐，不阻塞导航
+        if (points.value === null) void fetchPoints()
+        return user.value
+    }
+
+    /** 拉取当前用户积分摘要 */
+    const fetchPoints = async (): Promise<PointSummary | null> => {
+        if (!is_logged_in()) return null
+        try {
+            points.value = await fetchMyPoints()
+            return points.value
+        } catch (error) {
+            console.warn('[Auth] fetch points failed', error)
+            points.value = null
+            return null
+        }
     }
 
     const logout = () => {
         clear_token()
         user.value = null
+        points.value = null
     }
 
     /** 修改密码：400 原密码错误 / 422 新密码不足 6 位，detail 统一抛出给页面展示 */
@@ -182,7 +216,10 @@ export const useAuthStore = defineStore('auth', () => {
      */
     const adjust_points = async (data: PointAdjustInput): Promise<PointRecord> => {
         try {
-            return await request_adjust_points(data)
+            const record = await request_adjust_points(data)
+            // 给自己调分后刷新头部积分缓存
+            if (data.user_id === user.value?.id) void fetchPoints()
+            return record
         } catch (error: any) {
             throw new Error(api_error_detail(error, '调分失败，请稍后重试'))
         }
@@ -191,11 +228,15 @@ export const useAuthStore = defineStore('auth', () => {
     return {
         user,
         loading,
+        points,
         is_superuser,
         is_normal_user,
+        hasPoints,
+        pointsDisplay,
         is_logged_in,
         login,
         fetchMe,
+        fetchPoints,
         ensure_user,
         logout,
         changePassword,
