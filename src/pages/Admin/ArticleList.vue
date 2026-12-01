@@ -780,7 +780,7 @@ onMounted(
                             <div class="mt-2 flex flex-col gap-3">
                                 <div v-for="group in category_groups" :key="group.parentId"
                                     class="flex flex-wrap items-center gap-2">
-                                    <span class="text-xs text-base-content/50 w-16 shrink-0 truncate">{{ group.parentName }}</span>
+                                    <span class="text-xs text-base-content/50 w-16 shrink-0 truncate" :title="group.parentName">{{ group.parentName }}</span>
                                     <button v-for="opt in group.options" :key="opt.id" type="button"
                                         class="badge"
                                         :class="[
@@ -826,7 +826,7 @@ onMounted(
             <div class="flex flex-col gap-3">
                 <div v-for="group in category_groups" :key="group.parentId"
                     class="flex flex-wrap items-center gap-2">
-                    <span class="text-xs text-base-content/50 w-16 shrink-0 truncate">{{ group.parentName }}</span>
+                    <span class="text-xs text-base-content/50 w-16 shrink-0 truncate" :title="group.parentName">{{ group.parentName }}</span>
                     <button v-for="opt in group.options" :key="opt.id" type="button"
                         class="badge cursor-pointer"
                         :class="batch_category_id === opt.id ? 'badge-primary' : 'badge-outline'"
