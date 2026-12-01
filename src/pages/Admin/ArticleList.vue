@@ -10,7 +10,7 @@ import MarkdownEditor from '@/components/MarkdownEditor.vue';
 import apiService, { type UploadPhase } from '@/utils/apiService';
 import { useBaseinfoStore } from '@/store/base';
 import { usePermissions } from '@/composables/usePermissions';
-import { flatten_categories } from '@/utils/category';
+import { second_level_groups, type SecondLevelGroup } from '@/utils/category';
 import { api_error_detail } from '@/utils/apiError';
 import {
     articleService,
@@ -229,12 +229,8 @@ const form = ref<{
     create_at: '',
 });
 
-/** 仅二级分类可挂文章：base 信息是树形（无 parent_id），严格二级下深度 1 即二级分类 */
-const second_level_options = computed(() =>
-    flatten_categories(categories.value)
-        .filter(({ depth }) => depth === 1)
-        .map(({ node }) => ({ id: node.id, label: node.name }))
-);
+/** 仅二级分类可挂文章：按一级父分类分组，弹窗内每个一级分类独占一行 */
+const category_groups = computed<SecondLevelGroup[]>(() => second_level_groups(categories.value));
 
 /**
  * 分类字段是否可编辑：
@@ -249,7 +245,7 @@ const open_create = () => {
     editing_slug.value = null;
     original_create_at.value = '';
     // 公开列表均按分类过滤：未分类文章前台不可见，新建时默认选中第一个二级分类（可再调整）
-    const default_category = second_level_options.value[0];
+    const default_category = category_groups.value[0]?.options[0];
     form.value = {
         title: '', content: '', cover_img_slug: '',
         is_recommended: false,
@@ -781,17 +777,21 @@ onMounted(
 
                         <div class="text-sm text-base-content/70">
                             关联分类（仅二级，可多选）
-                            <div class="mt-2 flex flex-wrap gap-2">
-                                <button v-for="opt in second_level_options" :key="opt.id" type="button"
-                                    class="badge"
-                                    :class="[
-                                        form.category_ids.includes(opt.id) ? 'badge-primary' : 'badge-outline',
-                                        can_edit_categories ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed',
-                                    ]"
-                                    :disabled="!can_edit_categories"
-                                    @click="toggle_category(opt.id)">
-                                    {{ opt.label }}
-                                </button>
+                            <div class="mt-2 flex flex-col gap-3">
+                                <div v-for="group in category_groups" :key="group.parentId"
+                                    class="flex flex-wrap items-center gap-2">
+                                    <span class="text-xs text-base-content/50 w-16 shrink-0 truncate">{{ group.parentName }}</span>
+                                    <button v-for="opt in group.options" :key="opt.id" type="button"
+                                        class="badge"
+                                        :class="[
+                                            form.category_ids.includes(opt.id) ? 'badge-primary' : 'badge-outline',
+                                            can_edit_categories ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed',
+                                        ]"
+                                        :disabled="!can_edit_categories"
+                                        @click="toggle_category(opt.id)">
+                                        {{ opt.label }}
+                                    </button>
+                                </div>
                             </div>
                             <span v-if="!can_edit_categories" class="mt-2 block text-xs text-base-content/55">
                                 普通账号不可修改已有文章的分类，如需调整请联系管理员。
@@ -823,13 +823,17 @@ onMounted(
             <p class="text-sm text-base-content/60 mb-4">
                 已选 {{ selected.size }} 篇文章，选择目标分类（仅二级）：
             </p>
-            <div class="flex flex-wrap gap-2">
-                <button v-for="opt in second_level_options" :key="opt.id" type="button"
-                    class="badge cursor-pointer"
-                    :class="batch_category_id === opt.id ? 'badge-primary' : 'badge-outline'"
-                    @click="batch_category_id = opt.id">
-                    {{ opt.label }}
-                </button>
+            <div class="flex flex-col gap-3">
+                <div v-for="group in category_groups" :key="group.parentId"
+                    class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs text-base-content/50 w-16 shrink-0 truncate">{{ group.parentName }}</span>
+                    <button v-for="opt in group.options" :key="opt.id" type="button"
+                        class="badge cursor-pointer"
+                        :class="batch_category_id === opt.id ? 'badge-primary' : 'badge-outline'"
+                        @click="batch_category_id = opt.id">
+                        {{ opt.label }}
+                    </button>
+                </div>
             </div>
             <p v-if="batch_error" class="mt-3 text-sm text-error">{{ batch_error }}</p>
             <template #footer>

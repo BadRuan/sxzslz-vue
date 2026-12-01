@@ -122,3 +122,23 @@ export const categories_compact = (
     const shown = list.find(c => c.id === active_id) ?? list[0];
     return { label: shown?.name ?? '', extra: list.length - 1, title: categories_label(list) };
 };
+
+/** 二级分类按一级父分类分组：parentId/parentName 为一级节点，options 为其二级标签 */
+export interface SecondLevelGroup {
+    parentId: number
+    parentName: string
+    options: { id: number; label: string }[]
+}
+
+/**
+ * 把分类树的一级节点各自连同其直接子分类（二级）分为一组，供管理页按一级分行展示。
+ * 无子分类的一级节点跳过；组内顺序沿用 children 数组顺序。
+ */
+export const second_level_groups = (tree: CategoryModel[]): SecondLevelGroup[] =>
+    tree
+        .filter(parent => parent.children.length > 0)
+        .map(parent => ({
+            parentId: parent.id,
+            parentName: parent.name,
+            options: parent.children.map(child => ({ id: child.id, label: child.name })),
+        }));
