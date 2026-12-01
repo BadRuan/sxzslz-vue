@@ -27,6 +27,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
     {
+        version: '1.7.0',
+        date: '2026-12-02',
+        title: '后台发文选分类更顺手',
+        groups: [
+            {
+                kind: 'improve',
+                items: [
+                    '后台发布/编辑文章时，二级分类标签按所属栏目分行排列，每行开头标注栏目名，找分类不用在一堆标签里扫',
+                ],
+            },
+        ],
+    },
+    {
         version: '1.6.0',
         date: '2026-11-29',
         title: '更新日志更好读',
