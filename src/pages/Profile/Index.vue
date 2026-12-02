@@ -12,7 +12,7 @@ import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import apiService from '@/utils/apiService';
 import { level_badge_class } from '@/common/levels';
-import type { UserProfilePoints } from '@/types/point';
+import type { RuleLevel, UserProfilePoints } from '@/types/point';
 
 const route = useRoute();
 const raw_user_id = Number(route.params.id);
@@ -64,8 +64,21 @@ const view_count = computed(() =>
 const baseinfo_store = useBaseinfoStore();
 const { users } = storeToRefs(baseinfo_store);
 
-// 积分公开接口：失败（后端未就绪 / 作者无积分记录）整块静默隐藏，不影响名片与文章列表
+// 积分公开接口：失败（后端未就绪 / 作者无积分记录）整块静默隐藏，不影响名片与文章列表。
+// points_loading 用于 hero 区骨架：仅首次请求为 true，避免后续状态切换引起布局跳动
 const points = ref<UserProfilePoints | null>(null);
+// 等级规则表（公开接口 GET /points/rules）：补齐下一档门槛用于升级进度
+const point_levels = ref<RuleLevel[]>([]);
+const points_loading = ref(user_id !== undefined);
+
+const fetch_rules = async () => {
+    try {
+        const data = await apiService.get<{ levels: RuleLevel[] }>('/points/rules', undefined, { skip_auth: true });
+        point_levels.value = data.levels ?? [];
+    } catch {
+        point_levels.value = [];
+    }
+};
 
 const fetch_points = async () => {
     if (user_id === undefined) return;
@@ -73,12 +86,36 @@ const fetch_points = async () => {
         points.value = await apiService.get<UserProfilePoints>(`/points/users/${user_id}`, undefined, { skip_auth: true });
     } catch {
         points.value = null;
+    } finally {
+        points_loading.value = false;
     }
 };
 
 /** 卡片分类展示：只显示一个二级分类名，多分类折叠为 +N（悬停 title 可看全部） */
 const article_categories = (article: ArticleModel) =>
     categories_compact(article.categories);
+
+interface ProfileProgress {
+    percent: number;
+    gap: number;
+    /** 下一档门槛；满级为 null */
+    next_threshold: number | null;
+}
+
+/** 等级进度：样式对齐积分榜「我的积分」卡；下一档门槛取自规则表，规则缺失时不显示进度 */
+const profile_progress = computed<ProfileProgress | null>(() => {
+    if (points.value === null || point_levels.value.length === 0) return null;
+    const current = points.value.level_points;
+    const next = point_levels.value
+        .map((item) => item.threshold)
+        .filter((threshold) => threshold > current)
+        .sort((a, b) => a - b)[0];
+    // 满级（无更高门槛）：进度条满格
+    if (next === undefined) return { percent: 100, gap: 0, next_threshold: null };
+    const span = next - current;
+    const ratio = span <= 0 ? 1 : Math.min(Math.max((points.value.total_points - current) / span, 0), 1);
+    return { percent: Math.round(ratio * 100), gap: next - points.value.total_points, next_threshold: next };
+});
 
 const nickname_text = (user_id: number | undefined) => {
     if (!user_id) {
@@ -104,6 +141,7 @@ onMounted(
         load_first();
         fetch_total();
         fetch_points();
+        fetch_rules();
         baseinfo_store.checkBaseinfo();
     }
 );
@@ -112,46 +150,73 @@ onMounted(
 <template>
     <main class="min-h-screen bg-base-200 py-8 sm:py-10">
         <div class="page-container">
-            <!-- 作者名片：头像 / 昵称 / 统计一屏读完 -->
-            <section class="overflow-hidden rounded-box border border-base-300 bg-base-100">
+            <!-- 作者名片：daisyUI card 容器，封面渐变带 + avatar 叠压；统计区与骨架同高避免跳动 -->
+            <section class="card overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
                 <div class="h-20 bg-gradient-to-r from-primary/85 via-primary/70 to-secondary/60 sm:h-24"></div>
                 <div class="flex flex-col gap-6 px-6 pb-7 sm:flex-row sm:items-end sm:justify-between sm:px-10">
-                    <div class="flex flex-row items-end gap-5">
-                        <div class="-mt-10 h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-4 border-base-100 bg-base-200 sm:-mt-12 sm:h-24 sm:w-24">
-                            <img class="h-full w-full object-cover" :src="url_prefix.pic_prefix + head_img" alt="作者头像">
+                    <div class="flex min-w-0 flex-row items-end gap-5">
+                        <!-- daisyUI avatar：ring 让头像从封面带上「浮」起来，明暗主题均自适应 -->
+                        <div class="avatar -mt-10 ring-4 ring-base-100 sm:-mt-12">
+                            <div class="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-base-200 sm:h-24 sm:w-24">
+                                <img class="h-full w-full object-cover" :src="url_prefix.pic_prefix + head_img" alt="作者头像">
+                            </div>
                         </div>
                         <div class="min-w-0 pb-1">
-                            <div class="flex flex-row items-center gap-2">
-                                <h1 class="truncate text-xl font-bold tracking-tight text-base-content sm:text-2xl">
+                            <div class="flex flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                                <h1 class="max-w-full truncate text-xl font-bold tracking-tight text-base-content sm:text-2xl">
                                     {{ nickname_text(user_id) }}
                                 </h1>
                                 <img class="h-5 w-5 shrink-0" src="/icon/v.png" alt="认证">
-                                <span v-if="points" class="badge badge-sm shrink-0 whitespace-nowrap"
+                                <!-- 等级 badge：加载中先占同尺寸骨架，数据到达不位移 -->
+                                <SkeletonBlock v-if="points_loading" class="h-5 w-24 shrink-0 rounded-full" />
+                                <span v-else-if="points" class="badge badge-sm shrink-0 whitespace-nowrap"
                                     :class="level_badge_class(points.level)">
                                     Lv{{ points.level }} · {{ points.level_name }}
                                 </span>
                             </div>
+                            <!-- 积分与升级进度：样式对齐积分榜「我的积分」卡；接口无数据时静默隐藏 -->
+                            <template v-if="points">
+                                <p class="mt-2 flex items-baseline gap-1.5">
+                                    <span class="num text-2xl font-semibold leading-none text-base-content">{{ points.total_points }}</span>
+                                    <span class="text-xs text-base-content/55">积分</span>
+                                </p>
+                                <div v-if="profile_progress" class="mt-2.5 w-56 max-w-full">
+                                    <div class="flex items-center justify-between gap-3 text-xs text-base-content/55">
+                                        <span>等级进度</span>
+                                        <span v-if="profile_progress.next_threshold !== null">距下一级还差 {{ profile_progress.gap }} 分</span>
+                                        <span v-else>已达最高等级</span>
+                                    </div>
+                                    <progress class="progress progress-primary mt-1 h-1.5" :value="profile_progress.percent" max="100"></progress>
+                                </div>
+                            </template>
                             <EmptyState compact icon="user" title="暂无简介及其他补充信息" class="mt-1.5" />
                         </div>
                     </div>
 
-                    <dl class="flex shrink-0 items-center gap-8 sm:gap-10 sm:pb-1">
+                    <!-- 统计栏：移动端 grid 按可见单元格数分列（无积分数据时退两列），sm 起横向分隔线样式 -->
+                    <dl class="grid shrink-0 items-center gap-x-6 sm:flex sm:gap-0 sm:pb-1"
+                        :class="points || points_loading ? 'grid-cols-3' : 'grid-cols-2'">
                         <div>
                             <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">{{ post_count }}</dd>
                             <dt class="mt-1.5 text-xs text-base-content/55">发布文章</dt>
                         </div>
-                        <div class="h-8 w-px bg-base-300" aria-hidden="true"></div>
+                        <div class="hidden h-8 w-px bg-base-300 sm:block" aria-hidden="true"></div>
                         <div>
                             <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">{{ view_count }}</dd>
                             <dt class="mt-1.5 text-xs text-base-content/55">文章累计阅读量</dt>
                         </div>
-                        <template v-if="points">
-                            <div class="h-8 w-px bg-base-300" aria-hidden="true"></div>
-                            <div>
+                        <div class="hidden h-8 w-px bg-base-300 sm:block" aria-hidden="true"></div>
+                        <!-- 总积分：与等级同源（GET /points/users/{id}），拿不到时整列隐藏 -->
+                        <div v-if="points || points_loading">
+                            <template v-if="points">
                                 <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">{{ points.total_points }}</dd>
                                 <dt class="mt-1.5 text-xs text-base-content/55">总积分</dt>
-                            </div>
-                        </template>
+                            </template>
+                            <template v-else>
+                                <SkeletonBlock class="h-7 w-14 rounded" />
+                                <dt class="mt-1.5 text-xs text-base-content/55">总积分</dt>
+                            </template>
+                        </div>
                     </dl>
                 </div>
             </section>
