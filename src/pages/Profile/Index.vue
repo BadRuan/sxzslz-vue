@@ -148,12 +148,11 @@ onMounted(
 </script>
 
 <template>
-    <main class="min-h-screen bg-base-200 py-8 sm:py-10">
+    <main class="min-h-screen overflow-x-clip bg-base-200 py-8 sm:py-10">
         <div class="page-container">
-            <!-- 作者名片：外层必须是普通块级容器——daisyUI .card 是 flex-column，
-                 会把裸子元素按内容宽收缩（渐变带只有半宽的根因）。封面带用 w-full 铺满。 -->
-            <section class="overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
-                <div class="h-20 w-full bg-gradient-to-r from-primary/85 via-primary/70 to-secondary/60 sm:h-24"></div>
+            <!-- 装饰背景用 full-bleed 铺满视口；正文仍由 page-container 限宽，main 裁切滚动条造成的横向溢出。 -->
+            <section class="rounded-box border border-base-300 bg-base-100 shadow-sm">
+                <div class="relative left-1/2 h-20 w-screen -translate-x-1/2 bg-gradient-to-r from-primary/85 via-primary/70 to-secondary/60 sm:h-24"></div>
                 <div class="flex flex-col gap-6 px-6 pb-7 sm:flex-row sm:items-center sm:justify-between sm:gap-10 sm:px-10">
                     <div class="flex min-w-0 flex-row items-start gap-5">
                         <!-- daisyUI avatar：负 margin 叠压封面带，ring 让头像「浮」起来，明暗主题均自适应 -->
