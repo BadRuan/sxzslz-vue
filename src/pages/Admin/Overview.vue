@@ -7,6 +7,7 @@ import { useBaseinfoStore } from '@/store/base';
 import { date_text } from '@/utils/formatters';
 import { articleService, type ArticleModel } from '@/store/article';
 import { useAuthStore } from '@/store/auth';
+import { level_badge_class } from '@/common/levels';
 import { api_error_detail } from '@/utils/apiError';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -166,6 +167,26 @@ const stat_items = computed(() => [
     },
 ]);
 
+// —— 我的积分与等级卡：数据源为 auth_store.points（ensure_user 流程补齐），points===null 时显示骨架 ——
+
+/** 当前等级内升级进度（%）：算法与 Admin/components/header.vue 一致，最高等级时满格 */
+const level_progress = computed(() => {
+    const p = auth_store.points;
+    if (p === null) return 0;
+    if (p.next_level_points === null) return 100;
+    const span = p.next_level_points - p.level_points;
+    if (span <= 0) return 100;
+    const ratio = (p.total_points - p.level_points) / span;
+    return Math.min(100, Math.max(0, Math.round(ratio * 100)));
+});
+
+/** 距下一等级还差多少分；已满级为空串 */
+const points_to_next = computed(() => {
+    const p = auth_store.points;
+    if (p === null || p.next_level_points === null) return '';
+    return String(Math.max(0, p.next_level_points - p.total_points));
+});
+
 onMounted(
     async () => {
         consume_denied_query();
@@ -211,6 +232,44 @@ onMounted(
         </p>
 
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <!-- 我的积分与等级：总积分 + Lv badge + 升级进度；points 未就绪时给骨架 -->
+            <div class="card rounded-box p-5" aria-label="我的积分与等级">
+                <template v-if="auth_store.points">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <div>
+                                <p class="text-xs text-base-content/55">我的总积分</p>
+                                <p class="mt-1 flex items-baseline gap-1.5">
+                                    <span class="num text-3xl font-semibold leading-none text-base-content">
+                                        {{ auth_store.points.total_points }}
+                                    </span>
+                                    <span class="text-sm text-base-content/55">分</span>
+                                </p>
+                            </div>
+                            <span class="badge whitespace-nowrap" :class="level_badge_class(auth_store.points.level)">
+                                Lv{{ auth_store.points.level }} · {{ auth_store.points.level_name }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-base-content/55">
+                            <template v-if="points_to_next">距下一等级还差 {{ points_to_next }} 分</template>
+                            <template v-else-if="auth_store.points.next_level_points === null">已达最高等级</template>
+                        </p>
+                    </div>
+                    <progress class="progress progress-primary mt-4 h-1.5 w-full" :value="level_progress" max="100"
+                        aria-label="当前等级升级进度"></progress>
+                    <p class="mt-3 text-xs text-base-content/55">
+                        今日 +{{ auth_store.points.today_points }} · 本月 {{ auth_store.points.month_points }}
+                        · 连续登录 {{ auth_store.points.login_streak }} 天
+                    </p>
+                </template>
+                <template v-else>
+                    <SkeletonBlock class="h-4 w-20" />
+                    <SkeletonBlock class="mt-3 h-8 w-32" />
+                    <SkeletonBlock class="mt-4 h-1.5 w-full" />
+                    <SkeletonBlock class="mt-3 h-3 w-48" />
+                </template>
+            </div>
+
             <!-- 站点容量：剩余空间一眼可见，进度条表示已用比例 -->
             <div class="card rounded-box p-5">
                 <div class="flex items-start justify-between gap-3">

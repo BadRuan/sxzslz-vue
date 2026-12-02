@@ -55,6 +55,16 @@ onBeforeUnmount(() => {
                 </p>
                 <div class="flex items-center gap-5 text-neutral-content/70">
                     <RouterLink :to="{ name: 'Search' }" class="link-transition hover:text-white">站内搜索</RouterLink>
+                    <!-- 管理入口：所有登录状态可见，未登录由后台路由守卫跳转登录页 -->
+                    <RouterLink :to="{ name: 'AdminOverview' }"
+                        class="flex items-center gap-1.5 link-transition hover:text-white">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                            aria-hidden="true">
+                            <path d="M4 13a8 8 0 0116 0M4 13h2m12 0h2M12 5V4m-5.66 1.34l-.7-.71m12.72.71l.7-.71M9.5 15.5 12 13l2.5 2.5"
+                                stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+                        </svg>
+                        管理入口
+                    </RouterLink>
                 </div>
             </div>
         </div>
@@ -187,6 +197,21 @@ onBeforeUnmount(() => {
                                     <RouterLink :to="{ name: 'About' }" class="mobile-link">
                                         <span>关于我们</span>
                                         <span class="text-xs text-base-content/50">About</span>
+                                    </RouterLink>
+                                </li>
+                                <!-- 管理入口：与桌面副栏一致，未登录点击后由后台路由守卫跳登录 -->
+                                <li>
+                                    <RouterLink :to="{ name: 'AdminOverview' }" class="mobile-link">
+                                        <span class="flex items-center gap-2">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                <path d="M4 13a8 8 0 0116 0M4 13h2m12 0h2M12 5V4m-5.66 1.34l-.7-.71m12.72.71l.7-.71M9.5 15.5 12 13l2.5 2.5"
+                                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                                    stroke-linejoin="round"></path>
+                                            </svg>
+                                            管理入口
+                                        </span>
+                                        <span class="text-xs text-base-content/50">Admin</span>
                                     </RouterLink>
                                 </li>
                             </ul>
