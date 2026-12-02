@@ -148,15 +148,13 @@ onMounted(
 </script>
 
 <template>
-    <main class="min-h-screen overflow-x-clip bg-base-200 py-8 sm:py-10">
+    <main class="min-h-screen bg-base-200 py-8 sm:py-10">
         <div class="page-container">
-            <!-- 装饰背景用 full-bleed 铺满视口；正文仍由 page-container 限宽，main 裁切滚动条造成的横向溢出。 -->
             <section class="rounded-box border border-base-300 bg-base-100 shadow-sm">
-                <div class="relative left-1/2 h-20 w-screen -translate-x-1/2 bg-gradient-to-r from-primary/85 via-primary/70 to-secondary/60 sm:h-24"></div>
-                <div class="flex flex-col gap-6 px-6 pb-7 sm:flex-row sm:items-center sm:justify-between sm:gap-10 sm:px-10">
+                <div class="flex flex-col gap-6 px-6 pb-7 pt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-10 sm:px-10 sm:pt-8">
                     <div class="flex min-w-0 flex-row items-start gap-5">
-                        <!-- daisyUI avatar：负 margin 叠压封面带，ring 让头像「浮」起来，明暗主题均自适应 -->
-                        <div class="avatar -mt-10 ring-4 ring-base-100 sm:-mt-12">
+                        <!-- daisyUI avatar：ring 让头像与卡片底色形成层次，明暗主题均自适应 -->
+                        <div class="avatar ring-4 ring-base-100">
                             <div class="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-base-200 sm:h-24 sm:w-24">
                                 <img class="h-full w-full object-cover" :src="url_prefix.pic_prefix + head_img" alt="作者头像">
                             </div>
