@@ -150,18 +150,19 @@ onMounted(
 <template>
     <main class="min-h-screen bg-base-200 py-8 sm:py-10">
         <div class="page-container">
-            <!-- 作者名片：daisyUI card 容器，封面渐变带 + avatar 叠压；统计区与骨架同高避免跳动 -->
-            <section class="card overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
-                <div class="h-20 bg-gradient-to-r from-primary/85 via-primary/70 to-secondary/60 sm:h-24"></div>
-                <div class="flex flex-col gap-6 px-6 pb-7 sm:flex-row sm:items-end sm:justify-between sm:px-10">
-                    <div class="flex min-w-0 flex-row items-end gap-5">
-                        <!-- daisyUI avatar：ring 让头像从封面带上「浮」起来，明暗主题均自适应 -->
+            <!-- 作者名片：外层必须是普通块级容器——daisyUI .card 是 flex-column，
+                 会把裸子元素按内容宽收缩（渐变带只有半宽的根因）。封面带用 w-full 铺满。 -->
+            <section class="overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
+                <div class="h-20 w-full bg-gradient-to-r from-primary/85 via-primary/70 to-secondary/60 sm:h-24"></div>
+                <div class="flex flex-col gap-6 px-6 pb-7 sm:flex-row sm:items-center sm:justify-between sm:gap-10 sm:px-10">
+                    <div class="flex min-w-0 flex-row items-start gap-5">
+                        <!-- daisyUI avatar：负 margin 叠压封面带，ring 让头像「浮」起来，明暗主题均自适应 -->
                         <div class="avatar -mt-10 ring-4 ring-base-100 sm:-mt-12">
                             <div class="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-base-200 sm:h-24 sm:w-24">
                                 <img class="h-full w-full object-cover" :src="url_prefix.pic_prefix + head_img" alt="作者头像">
                             </div>
                         </div>
-                        <div class="min-w-0 pb-1">
+                        <div class="min-w-0 pt-1">
                             <div class="flex flex-row flex-wrap items-center gap-x-2 gap-y-1">
                                 <h1 class="max-w-full truncate text-xl font-bold tracking-tight text-base-content sm:text-2xl">
                                     {{ nickname_text(user_id) }}
@@ -174,13 +175,14 @@ onMounted(
                                     Lv{{ points.level }} · {{ points.level_name }}
                                 </span>
                             </div>
-                            <!-- 积分与升级进度：样式对齐积分榜「我的积分」卡；接口无数据时静默隐藏 -->
-                            <template v-if="points">
-                                <p class="mt-2 flex items-baseline gap-1.5">
+                            <!-- 积分与升级进度：样式对齐积分榜「我的积分」卡；接口无数据时静默隐藏。
+                                 宽度固定，避免 EmptyState 的 text-center 继承影响居中 -->
+                            <div v-if="points" class="mt-2 w-56 max-w-full">
+                                <p class="flex items-baseline gap-1.5">
                                     <span class="num text-2xl font-semibold leading-none text-base-content">{{ points.total_points }}</span>
                                     <span class="text-xs text-base-content/55">积分</span>
                                 </p>
-                                <div v-if="profile_progress" class="mt-2.5 w-56 max-w-full">
+                                <div v-if="profile_progress" class="mt-2.5">
                                     <div class="flex items-center justify-between gap-3 text-xs text-base-content/55">
                                         <span>等级进度</span>
                                         <span v-if="profile_progress.next_threshold !== null">距下一级还差 {{ profile_progress.gap }} 分</span>
@@ -188,34 +190,31 @@ onMounted(
                                     </div>
                                     <progress class="progress progress-primary mt-1 h-1.5" :value="profile_progress.percent" max="100"></progress>
                                 </div>
-                            </template>
-                            <EmptyState compact icon="user" title="暂无简介及其他补充信息" class="mt-1.5" />
+                            </div>
+                            <!-- 简介占位：与昵称左缘对齐（text-left 覆盖组件内 text-center） -->
+                            <p class="mt-2 text-left text-sm text-base-content/50">暂无简介及其他补充信息</p>
                         </div>
                     </div>
 
-                    <!-- 统计栏：移动端 grid 按可见单元格数分列（无积分数据时退两列），sm 起横向分隔线样式 -->
-                    <dl class="grid shrink-0 items-center gap-x-6 sm:flex sm:gap-0 sm:pb-1"
-                        :class="points || points_loading ? 'grid-cols-3' : 'grid-cols-2'">
-                        <div>
+                    <!-- 统计栏：横向三列、整卡垂直居中；每格内容居中，格间竖分隔线 + 大间距防挤压 -->
+                    <dl class="flex w-full shrink-0 items-center justify-between gap-4 border-t border-base-300 pt-5 sm:w-auto sm:justify-end sm:gap-12 sm:border-none sm:pt-0">
+                        <div class="flex flex-col items-center text-center">
                             <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">{{ post_count }}</dd>
-                            <dt class="mt-1.5 text-xs text-base-content/55">发布文章</dt>
+                            <dt class="mt-1.5 whitespace-nowrap text-xs text-base-content/55">发布文章</dt>
                         </div>
-                        <div class="hidden h-8 w-px bg-base-300 sm:block" aria-hidden="true"></div>
-                        <div>
+                        <div class="h-8 w-px self-center bg-base-300" aria-hidden="true"></div>
+                        <div class="flex flex-col items-center text-center">
                             <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">{{ view_count }}</dd>
-                            <dt class="mt-1.5 text-xs text-base-content/55">文章累计阅读量</dt>
+                            <dt class="mt-1.5 whitespace-nowrap text-xs text-base-content/55">文章累计阅读量</dt>
                         </div>
-                        <div class="hidden h-8 w-px bg-base-300 sm:block" aria-hidden="true"></div>
-                        <!-- 总积分：与等级同源（GET /points/users/{id}），拿不到时整列隐藏 -->
-                        <div v-if="points || points_loading">
-                            <template v-if="points">
-                                <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">{{ points.total_points }}</dd>
-                                <dt class="mt-1.5 text-xs text-base-content/55">总积分</dt>
-                            </template>
-                            <template v-else>
-                                <SkeletonBlock class="h-7 w-14 rounded" />
-                                <dt class="mt-1.5 text-xs text-base-content/55">总积分</dt>
-                            </template>
+                        <div class="h-8 w-px self-center bg-base-300" aria-hidden="true"></div>
+                        <!-- 总积分：与等级同源（GET /points/users/{id}），拿不到时显示骨架占位保持列数稳定 -->
+                        <div class="flex flex-col items-center text-center">
+                            <dd class="num text-xl font-semibold leading-none text-base-content sm:text-2xl">
+                                <template v-if="points">{{ points.total_points }}</template>
+                                <SkeletonBlock v-else class="h-7 w-14 rounded" />
+                            </dd>
+                            <dt class="mt-1.5 whitespace-nowrap text-xs text-base-content/55">总积分</dt>
                         </div>
                     </dl>
                 </div>
