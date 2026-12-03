@@ -27,6 +27,20 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
     {
+        version: '1.7.1',
+        date: '2026-12-03',
+        title: '更新日志更好读了',
+        groups: [
+            {
+                kind: 'improve',
+                items: [
+                    '更新日志的内容卡片现在占满更宽的位置，不再挤在右半边，长一点的说明也能一行读完',
+                    '时间线移到了页面左侧，左右视觉更平衡，连着翻几个版本时眼睛更省力',
+                ],
+            },
+        ],
+    },
+    {
         version: '1.7.0',
         date: '2026-12-02',
         title: '后台发文选分类更顺手',

@@ -108,7 +108,12 @@ const format_footnote = (date: string): string => dayjs(date).format('YYYY.MM.DD
             </div>
 
             <!-- 版本时间线 -->
-            <TransitionGroup v-if="visible_releases.length" tag="ul" name="release" class="timeline timeline-vertical">
+            <TransitionGroup
+                v-if="visible_releases.length"
+                tag="ul"
+                name="release"
+                class="timeline timeline-vertical [--timeline-col-start:5rem] md:[--timeline-col-start:6rem]"
+            >
                 <li v-for="(release, index) in visible_releases" :key="release.version">
                     <hr v-if="index > 0" class="bg-base-300" />
 
