@@ -27,6 +27,21 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
     {
+        version: '1.8.0',
+        date: '2026-12-03',
+        title: '翻页想跳哪页就跳哪页',
+        groups: [
+            {
+                kind: 'feat',
+                items: [
+                    '翻页条现在可以直接点页码跳到想看的那一页，不用再一页页点上一页/下一页慢慢挪',
+                    '文章、日志、文档、照片、积分等所有列表页的翻页都能直接点页码了，翻到哪页一眼清楚',
+                    '后台操作日志可以自己选每页看 20 / 50 / 100 条，想一屏多看几行或看得更松快都行',
+                ],
+            },
+        ],
+    },
+    {
         version: '1.7.1',
         date: '2026-12-03',
         title: '更新日志更好读了',
