@@ -249,6 +249,12 @@ const sentinel = useInfiniteSentinel(
                                         <span
                                             class="absolute left-3 top-3 inline-flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full bg-base-100/90 px-2.5 py-1 text-[0.6875rem] font-medium text-base-content/70 shadow-sm backdrop-blur-sm"
                                             :title="article_categories(article).title">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11"
+                                                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                                stroke-linecap="round" stroke-linejoin="round" class="shrink-0"
+                                                aria-hidden="true">
+                                                <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path>
+                                            </svg>
                                             <span class="truncate">{{ article_categories(article).label }}</span>
                                             <span v-if="article_categories(article).extra > 0" class="shrink-0 text-base-content/55">
                                                 +{{ article_categories(article).extra }}
@@ -262,7 +268,14 @@ const sentinel = useInfiniteSentinel(
                                         </h2>
                                         <div
                                             class="mt-auto flex items-center justify-between gap-3 border-t border-base-300/70 pt-3.5 text-xs text-base-content/55">
-                                            <time class="num">{{ date_text(article.create_at) }}</time>
+                                            <time class="num inline-flex items-center gap-1" :datetime="article.create_at">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+                                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"></path>
+                                                </svg>
+                                                {{ date_text(article.create_at) }}
+                                            </time>
                                             <span class="inline-flex items-center gap-1 transition-transform duration-200 group-hover:translate-x-0.5">
                                                 阅读全文
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"

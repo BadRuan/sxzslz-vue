@@ -20,11 +20,10 @@ const baseinfo_store = useBaseinfoStore();
 
 const { article_detail, article_detail_error } = storeToRefs(article_store);
 
-/** 面包屑只显示文章自身的二级分类名（不显示一级分类）；分类树/详情到达后才有值 */
-const category_crumb = computed(() => {
-    const cat = article_detail.value?.categories?.[0];
-    return cat ? { id: cat.id, name: cat.name } : undefined;
-});
+/** 标题上方分类：展示文章所属的全部二级分类（均可点击），详情到达后才有值 */
+const category_links = computed<{ id: number; name: string }[]>(() =>
+    (article_detail.value?.categories ?? []).map(cat => ({ id: cat.id, name: cat.name }))
+);
 
 const error = ref<string | null>(null);
 const loading = ref(true);
@@ -133,10 +132,10 @@ const handle_prose_click = (event: MouseEvent) => {
                     <li>
                         <RouterLink :to="{ name: 'Home' }" class="link-hover">网站首页</RouterLink>
                     </li>
-                    <li v-if="category_crumb">
-                        <RouterLink :to="{ name: 'ArticleList', query: { category: category_crumb.id } }"
+                    <li v-if="category_links[0]">
+                        <RouterLink :to="{ name: 'ArticleList', query: { category: category_links[0].id } }"
                             class="link-hover">
-                            {{ category_crumb.name }}
+                            {{ category_links[0].name }}
                         </RouterLink>
                     </li>
                     <li class="font-medium text-base-content/70">正文</li>
@@ -179,11 +178,15 @@ const handle_prose_click = (event: MouseEvent) => {
                 <!-- 正常内容：transition 类为加载→内容切换预留淡入（仅展示层） -->
                 <article v-else class="overflow-hidden rounded-box border border-base-300 bg-base-100 transition-opacity duration-200">
                     <header class="px-6 pb-8 pt-10 text-center sm:px-12 sm:pt-12">
-                        <RouterLink v-if="category_crumb"
-                            :to="{ name: 'ArticleList', query: { category: category_crumb.id } }"
-                            class="eyebrow inline-flex items-center gap-1.5 text-primary/70 hover:text-primary">
-                            {{ category_crumb.name }}
-                        </RouterLink>
+                        <div v-if="category_links.length" class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                            <template v-for="(cat, index) in category_links" :key="cat.id">
+                                <span v-if="index > 0" class="text-base-content/40" aria-hidden="true">·</span>
+                                <RouterLink :to="{ name: 'ArticleList', query: { category: cat.id } }"
+                                    class="eyebrow inline-flex items-center gap-1.5 text-primary/70 hover:text-primary">
+                                    {{ cat.name }}
+                                </RouterLink>
+                            </template>
+                        </div>
 
                         <h1 class="mx-auto mt-4 max-w-3xl text-[1.375rem] font-bold leading-snug tracking-tight text-base-content sm:text-[1.75rem] sm:leading-[1.45]">
                             {{ article_detail?.title }}
@@ -201,11 +204,25 @@ const handle_prose_click = (event: MouseEvent) => {
                             </RouterLink>
                             <span v-else class="inline-flex items-center gap-1.5">佚名</span>
                             <span class="h-3 w-px bg-base-300" aria-hidden="true"></span>
-                            <time class="num" :datetime="article_detail?.create_at">
+                            <time class="num inline-flex items-center gap-1.5" :datetime="article_detail?.create_at">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                    stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <path d="M12 6v6l4 2" />
+                                </svg>
                                 {{ dayjs(article_detail?.create_at).format('YYYY-MM-DD HH:mm') }}
                             </time>
                             <span class="h-3 w-px bg-base-300" aria-hidden="true"></span>
-                            <span class="num">阅读 {{ article_detail?.view_count }}</span>
+                            <span class="num inline-flex items-center gap-1.5">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                    stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                                阅读 {{ article_detail?.view_count }}
+                            </span>
                         </div>
                     </header>
 
@@ -267,7 +284,7 @@ const handle_prose_click = (event: MouseEvent) => {
                             {{ has_liked ? '已点赞' : '为这篇文章点赞' }}
                             <span v-if="like_count > 0" class="num opacity-70">{{ like_count }}</span>
                         </button>
-                        <RouterLink :to="{ name: 'ArticleList', query: category_crumb ? { category: category_crumb.id } : {} }"
+                        <RouterLink :to="{ name: 'ArticleList', query: category_links[0] ? { category: category_links[0].id } : {} }"
                             class="inline-flex items-center gap-1.5 text-sm text-base-content/60 hover:text-primary">
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
                                 fill="none" aria-hidden="true">
