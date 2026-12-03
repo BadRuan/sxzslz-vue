@@ -151,7 +151,8 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="space-y-4">
+    <!-- 与其余后台页一致的 flex 滚动容器：撑满剩余高度并自身滚动，避免内容超出被布局骨架裁剪且无滚动条 -->
+    <main class="flex-1 space-y-4 overflow-y-auto p-6">
         <!-- 筛选行：空条件不传参，查询回第 1 页 -->
         <div class="rounded-box border border-base-300 bg-base-100 p-4 shadow-[var(--shadow-card)]">
             <div class="flex flex-wrap items-end gap-3">
@@ -283,7 +284,7 @@ onMounted(() => {
 
         <AppPagination v-if="!list_error && total > 0" :page="page" :has-next="has_next"
             :total="total" unit="条" :page-size="page_size" @change="go_page" />
-    </div>
+    </main>
 </template>
 
 <style scoped>

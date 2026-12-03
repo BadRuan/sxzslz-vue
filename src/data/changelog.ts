@@ -27,6 +27,20 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
     {
+        version: '1.8.1',
+        date: '2026-12-03',
+        title: '操作日志不再「藏着」内容了',
+        groups: [
+            {
+                kind: 'fix',
+                items: [
+                    '修复后台操作日志内容超出一屏时被截掉、页面却没有滚动条的问题，现在内容多了可以正常往下滚动查看',
+                    '不用再缩小浏览器比例去「找」被藏起来的日志和翻页条了，表格和分页都老老实实待在页面里',
+                ],
+            },
+        ],
+    },
+    {
         version: '1.8.0',
         date: '2026-12-03',
         title: '翻页想跳哪页就跳哪页',
