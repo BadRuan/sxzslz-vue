@@ -27,6 +27,21 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
     {
+        version: '1.9.0',
+        date: '2026-12-03',
+        title: '文章更好扫读，分类一眼看全还能点',
+        groups: [
+            {
+                kind: 'feat',
+                items: [
+                    '文章列表的日期前面加了小图标，扫读时一眼就能定位日期，找文章更轻松',
+                    '文章同时属于多个分类时，标题上方会把所有分类都显示出来，每个都能点进去看这个分类下的文章',
+                    '文章列表和详情页的时间、分类、阅读量等位置补了图标，页面细节更丰富、更精致',
+                ],
+            },
+        ],
+    },
+    {
         version: '1.8.1',
         date: '2026-12-03',
         title: '操作日志不再「藏着」内容了',
