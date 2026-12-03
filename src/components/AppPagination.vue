@@ -4,6 +4,7 @@
  * 只负责展示与翻页触发，数据获取由调用方自行完成。
  */
 import { computed } from 'vue';
+import { build_page_items } from '@/utils/pagination';
 
 const props = defineProps<{
     page: number
@@ -23,6 +24,11 @@ const total_pages = computed(() => {
     if (!props.pageSize || props.pageSize <= 0) return 0;
     return Math.max(1, Math.ceil(props.total / props.pageSize));
 });
+
+/** 可点击的页码窗口（含省略号占位）；未传 pageSize 时不展示 */
+const page_items = computed(() =>
+    props.pageSize ? build_page_items(props.page, total_pages.value) : [],
+);
 </script>
 
 <template>
@@ -38,6 +44,13 @@ const total_pages = computed(() => {
                 @click="emit('change', page - 1)">
                 上一页
             </button>
+            <template v-for="(item, index) in page_items" :key="`${item}-${index}`">
+                <span v-if="typeof item === 'string'" class="btn btn-ghost no-animation pointer-events-none">…</span>
+                <button v-else class="btn" :class="{ 'btn-active': item === page }" :aria-current="item === page ? 'page' : undefined"
+                    :disabled="item === page" @click="emit('change', item)">
+                    {{ item }}
+                </button>
+            </template>
             <button class="btn btn-primary" :disabled="!hasNext" :class="{ 'btn-disabled': !hasNext }"
                 @click="emit('change', page + 1)">
                 下一页

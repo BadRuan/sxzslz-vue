@@ -27,7 +27,9 @@ interface OperationLogRow {
     client_ip: string | null;
 }
 
-const PAGE_SIZE = 20;
+/** 每页条数可选档位；后端 GET /logs/ 上限 MAX_PAGE_SIZE，100 在内 */
+const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
+const page_size = ref<number>(20);
 
 // 筛选条件：空串不传参（后端 Optional[...] = None）；下拉选中文标签、提交英文原值
 const filters = ref({ action: '', object_type: '', result: '', operator_id: '' });
@@ -46,7 +48,7 @@ const fetch_logs = async () => {
     loading.value = true;
     list_error.value = '';
     try {
-        const params: Record<string, unknown> = { page: page.value, page_size: PAGE_SIZE };
+        const params: Record<string, unknown> = { page: page.value, page_size: page_size.value };
         const f = filters.value;
         if (f.action.trim()) params.action = f.action.trim();
         if (f.object_type.trim()) params.object_type = f.object_type.trim();
@@ -124,8 +126,14 @@ const object_type_text = (objectType: string) => OBJECT_TYPE_LABELS[objectType] 
 /** 时间格式化到秒：日志需要 HH:mm:ss 精度（date_text 只到日期，且被其他页面共用，不动它） */
 const datetime_text = (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm:ss');
 
-/** 全局序号：跨页连续编号（第 1 页 1..20，第 2 页 21..40） */
-const row_index = (index: number) => (page.value - 1) * PAGE_SIZE + index + 1;
+/** 全局序号：跨页连续编号（随每页条数变化） */
+const row_index = (index: number) => (page.value - 1) * page_size.value + index + 1;
+
+/** 切换每页条数：回第 1 页重查，避免停留在越界的旧页码 */
+const change_page_size = () => {
+    page.value = 1;
+    fetch_logs();
+};
 
 /** 结果中文释义（筛选下拉与表格徽标共用）；未收录回退英文原样 */
 const RESULT_LABELS: Record<string, string> = {
@@ -180,6 +188,13 @@ onMounted(() => {
                         <option v-for="user in baseinfo.users" :key="user.id" :value="String(user.id)">
                             {{ user.nickname || user.slug }}
                         </option>
+                    </select>
+                </label>
+                <label>
+                    <div class="label py-1"><span class="text-xs">每页条数</span></div>
+                    <select v-model.number="page_size" class="select select-sm w-24" :disabled="loading"
+                        @change="change_page_size">
+                        <option v-for="size in PAGE_SIZE_OPTIONS" :key="size" :value="size">{{ size }} 条</option>
                     </select>
                 </label>
                 <div class="flex gap-2 pb-0.5">
@@ -267,7 +282,7 @@ onMounted(() => {
         </div>
 
         <AppPagination v-if="!list_error && total > 0" :page="page" :has-next="has_next"
-            :total="total" unit="条" :page-size="PAGE_SIZE" @change="go_page" />
+            :total="total" unit="条" :page-size="page_size" @change="go_page" />
     </div>
 </template>
 
