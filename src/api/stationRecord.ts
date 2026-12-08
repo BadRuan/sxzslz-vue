@@ -21,13 +21,13 @@ export interface StationRecord {
     machine_temp: number | null;
     flow_rate: number | null;
     run_status: RunStatus;
-    /** 收益单位（表单里取 12 站名） */
+    /** 值班人员 */
     operator: string;
     created_by: number | null;
     created_at: string;
 }
 
-/** 单站汇总（对应后端 StationOverviewOut；固定 12 条，按电机站常量顺序） */
+/** 单站汇总（对应后端 StationOverviewOut；固定 12 条，按泵站常量顺序） */
 export interface StationOverview {
     station_name: string;
     latest_record: StationRecord | null;

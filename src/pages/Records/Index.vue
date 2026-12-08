@@ -15,7 +15,7 @@ import {
     type StationRecord,
 } from '@/api/stationRecord';
 
-/** 每页条数：后端上限 100，20 条与后台页一致 */
+/** 每页条数：后端上限 50（STATION_RECORD_MAX_PAGE_SIZE），20 条与后台页一致 */
 const PAGE_SIZE = 20;
 
 const station_store = useStationStore();
