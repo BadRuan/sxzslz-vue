@@ -68,7 +68,7 @@ const BASE = '/station-records';
 
 /** 公开汇总（匿名可读，不按账号收敛） */
 export function getPublicOverview(): Promise<StationOverview[]> {
-    return apiService.get(`${BASE}/public/overview`, undefined, { skip_auth: true });
+    return apiService.get(`${BASE}/public/overview/`, undefined, { skip_auth: true });
 }
 
 /** 公开明细分页（匿名可读） */
