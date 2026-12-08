@@ -11,10 +11,23 @@ RUN npm config set registry https://registry.npmmirror.com && npm ci
 COPY . .
 RUN npm run build
 
-# 阶段二：生成最终 Nginx 镜像
+# 阶段二：生成最终 Nginx 镜像（以非 root 运行，监听 8080）
 FROM docker.1ms.run/library/nginx:alpine
-# 将构建产物拷贝到 Nginx 默认目录
-COPY --from=builder /app/dist /usr/share/nginx/html
-# 拷贝自定义 Nginx 配置（如果需要 SPA 路由回退）
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+# 静态产物；COPY 直接给最终属主，避免运行期再 chown
+COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
+# nginx.conf 是完整主配置（含 pid / 临时目录改到 /tmp、listen 8080）
+COPY nginx.conf /etc/nginx/nginx.conf
+# 移除镜像自带的 80 端口 server，否则非 root 启动时绑定 80 失败
+RUN rm -f /etc/nginx/conf.d/default.conf
+
+# 运行期唯一可写目录是 /tmp；配置是静态的，跳过入口脚本（它们需要 root 改文件）
+ENV NGINX_ENTRYPOINT_QUIET_LOGS=1
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
+
+USER nginx
+# 直接启动 nginx，跳过 /docker-entrypoint.sh 的模板改写
+ENTRYPOINT ["nginx", "-g", "daemon off;"]

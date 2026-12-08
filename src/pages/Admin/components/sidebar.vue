@@ -38,6 +38,7 @@ const nav_groups = computed<NavGroup[]>(() => [
         label: '内容',
         items: [
             { name: 'AdminArticleList', label: '文章管理', icon: icon_document },
+            { name: 'AdminRecords', label: '运行记录', icon: icon_logs },
             ...(can_manage_categories.value
                 ? [{ name: 'AdminCategory', label: '分类管理', icon: icon_folder }]
                 : []),
