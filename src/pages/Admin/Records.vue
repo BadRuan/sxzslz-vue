@@ -19,6 +19,7 @@ import {
     type RunStatus,
     type StationRecord,
 } from '@/api/stationRecord';
+import { number_text, optional_number } from '@/utils/formValue';
 
 const PAGE_SIZE = 20;
 
@@ -105,15 +106,15 @@ interface FormState {
     station_name: string;
     started_at: string;
     ended_at: string;
-    voltage: string;
-    current: string;
+    voltage: string | number;
+    current: string | number;
     operator: string;
     run_status: RunStatus;
-    inflow_level: string;
-    outflow_level: string;
-    net_head: string;
-    machine_temp: string;
-    flow_rate: string;
+    inflow_level: string | number;
+    outflow_level: string | number;
+    net_head: string | number;
+    machine_temp: string | number;
+    flow_rate: string | number;
 }
 
 const empty_form = (): FormState => ({
@@ -187,8 +188,6 @@ const open_edit = (row: StationRecord) => {
 };
 
 /** 可选数值：空串 → null（显式 null 才会清空字段） */
-const optional_number = (value: string): number | null => (value.trim() === '' ? null : Number(value));
-
 const submit_form = async () => {
     const f = form.value;
     modal_error.value = '';
@@ -197,11 +196,14 @@ const submit_form = async () => {
         modal_error.value = '请填写全部必填项（收益单位、运行起讫时间、值班人员）';
         return;
     }
-    if (!f.voltage.trim() || !f.current.trim()) {
+    // number 输入框的 v-model 会给出数字，先归一化为文本再校验（不能直接 .trim()）
+    const voltage = optional_number(f.voltage);
+    const current = optional_number(f.current);
+    if (voltage === null || current === null) {
         modal_error.value = '请填写电压与电流';
         return;
     }
-    const numeric_fields: [string, string][] = [
+    const numeric_fields: [string, string | number][] = [
         ['电压', f.voltage],
         ['电流', f.current],
         ['进水池水位', f.inflow_level],
@@ -211,7 +213,7 @@ const submit_form = async () => {
         ['水泵流量', f.flow_rate],
     ];
     for (const [label, value] of numeric_fields) {
-        if (value.trim() !== '' && !Number.isFinite(Number(value))) {
+        if (number_text(value) !== '' && !Number.isFinite(optional_number(value))) {
             modal_error.value = `${label}需填写有效数字`;
             return;
         }
@@ -227,8 +229,8 @@ const submit_form = async () => {
         station_name: f.station_name,
         started_at,
         ended_at,
-        voltage: Number(f.voltage),
-        current: Number(f.current),
+        voltage,
+        current,
         operator: f.operator.trim(),
         run_status: f.run_status,
         inflow_level: optional_number(f.inflow_level),
