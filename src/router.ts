@@ -25,6 +25,12 @@ const routes: RouteRecordRaw[] = [
                 component: () => import("@/pages/Station/Index.vue")
             },
             {
+                path: '/records',
+                name: 'StationRecords',
+                component: () => import('@/pages/Records/Index.vue'),
+                meta: { title: '运行记录' }
+            },
+            {
                 path: '/article',
                 name: 'Article',
                 children: [
@@ -124,6 +130,13 @@ const routes: RouteRecordRaw[] = [
                 name: 'AdminPhoto',
                 component: () => import('@/pages/Admin/Photo.vue'),
                 meta: { title: '照片管理' }
+            },
+            {
+                path: 'records',
+                name: 'AdminRecords',
+                component: () => import('@/pages/Admin/Records.vue'),
+                // 运行记录登录可见：超管看全量可增删改，普通账号只看本人记录（后端强制过滤）
+                meta: { title: '运行记录' }
             },
             {
                 path: 'document',
