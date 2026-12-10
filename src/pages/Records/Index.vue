@@ -12,6 +12,7 @@ import {
     RUN_STATUSES,
     type RunStatus,
     type StationOverview,
+    type StationRangeQuery,
     type StationRecord,
 } from '@/api/stationRecord';
 
@@ -20,6 +21,29 @@ const PAGE_SIZE = 20;
 
 const station_store = useStationStore();
 const { station_array } = storeToRefs(station_store);
+
+// —— 时间范围（R5）：年份模式默认当年；自定义模式 start/end 成对才发请求 ——
+const CURRENT_YEAR = new Date().getFullYear();
+/** 下拉可选年份：近 5 个自然年（含当年），更早年份走自定义范围 */
+const year_options = Array.from({ length: 5 }, (_, i) => CURRENT_YEAR - i);
+
+const range_mode = ref<'year' | 'custom'>('year');
+const range_year = ref<number>(CURRENT_YEAR);
+const range_start = ref('');
+const range_end = ref('');
+
+/** 组装 overview / 明细共用的范围参数；不完整或非法的范围一律不传（后端缺省=当前自然年） */
+const range_params = (): StationRangeQuery => {
+    if (range_mode.value === 'year') return { year: range_year.value };
+    if (!range_start.value || !range_end.value) return {};
+    if (range_start.value > range_end.value) return {}; // 倒置不发请求，避免后端 400
+    return { start_date: range_start.value, end_date: range_end.value };
+};
+
+/** 概览卡片「{N}年累计」的标题跟随所选年份 */
+const range_year_label = computed(() =>
+    range_mode.value === 'year' ? `${range_year.value}年` : '所选范围'
+);
 
 // —— 12 站汇总（公开匿名接口，不按账号收敛）——
 const overview = ref<StationOverview[]>([]);
@@ -30,7 +54,7 @@ const load_overview = async () => {
     overview_loading.value = true;
     overview_error.value = '';
     try {
-        overview.value = (await getPublicOverview()) ?? [];
+        overview.value = (await getPublicOverview(range_params())) ?? [];
     } catch {
         overview.value = [];
         overview_error.value = '泵站汇总加载失败';
@@ -43,13 +67,15 @@ const load_overview = async () => {
 const stats = computed(() => {
     let records = 0;
     let month_hours = 0;
+    let year_hours = 0;
     let total_hours = 0;
     for (const item of overview.value) {
         records += item.record_count;
         month_hours += item.month_run_hours;
+        year_hours += item.year_run_hours;
         total_hours += item.total_run_hours;
     }
-    return { stations: overview.value.length, records, month_hours, total_hours };
+    return { stations: overview.value.length, records, month_hours, year_hours, total_hours };
 });
 
 // —— 明细表（公开分页）——
@@ -69,6 +95,7 @@ const fetch_records = async () => {
             // 空串不传，后端 Optional = None
             ...(filters.value.station_name ? { station_name: filters.value.station_name } : {}),
             ...(filters.value.run_status ? { run_status: filters.value.run_status } : {}),
+            ...range_params(),
             page: page.value,
             page_size: PAGE_SIZE,
         };
@@ -90,6 +117,12 @@ const fetch_records = async () => {
 const apply_filters = () => {
     page.value = 1;
     fetch_records();
+};
+
+/** 时间范围变化：统计条（overview）与明细一起按新范围重拉 */
+const apply_range = () => {
+    load_overview();
+    apply_filters();
 };
 
 /** 点卡片选单站：再点一次取消回全部 */
@@ -139,7 +172,7 @@ onMounted(() => {
                 全镇 12 座泵站的运行台账，按运行起讫时间倒序排列。可按下拉或点击站点卡片筛选单站记录。
             </p>
 
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div class="rounded-box border border-base-300 bg-base-100 p-5 shadow-[var(--shadow-card)]">
                     <p class="text-xs text-base-content/55">总记录数</p>
                     <p class="mt-2 text-2xl font-bold tabular-nums text-base-content">
@@ -155,12 +188,55 @@ onMounted(() => {
                     </p>
                 </div>
                 <div class="rounded-box border border-base-300 bg-base-100 p-5 shadow-[var(--shadow-card)]">
+                    <p class="text-xs text-base-content/55">{{ range_year_label }}累计运行</p>
+                    <p class="mt-2 text-2xl font-bold tabular-nums text-accent">
+                        <span v-if="overview_loading" class="skeleton inline-block h-7 w-16 align-middle"></span>
+                        <template v-else>{{ hours_text(stats.year_hours) }} <span class="text-sm font-normal text-base-content/50">小时</span></template>
+                    </p>
+                </div>
+                <div class="rounded-box border border-base-300 bg-base-100 p-5 shadow-[var(--shadow-card)]">
                     <p class="text-xs text-base-content/55">历史累计运行</p>
                     <p class="mt-2 text-2xl font-bold tabular-nums text-secondary">
                         <span v-if="overview_loading" class="skeleton inline-block h-7 w-16 align-middle"></span>
                         <template v-else>{{ hours_text(stats.total_hours) }} <span class="text-sm font-normal text-base-content/50">小时</span></template>
                     </p>
                 </div>
+            </div>
+
+            <!-- 时间范围：年份模式默认当年；自定义模式成对填写才生效 -->
+            <div class="flex flex-wrap items-end gap-3 rounded-box border border-base-300 bg-base-100 p-4 shadow-[var(--shadow-card)]">
+                <label>
+                    <div class="label py-1"><span class="text-xs">统计范围</span></div>
+                    <select v-model="range_mode" class="select select-sm w-32" :disabled="loading || overview_loading"
+                        @change="apply_range">
+                        <option value="year">按年份</option>
+                        <option value="custom">自定义</option>
+                    </select>
+                </label>
+                <label v-if="range_mode === 'year'">
+                    <div class="label py-1"><span class="text-xs">年份</span></div>
+                    <select v-model.number="range_year" class="select select-sm w-28" :disabled="loading || overview_loading"
+                        @change="apply_range">
+                        <option v-for="y in year_options" :key="y" :value="y">{{ y }}年</option>
+                    </select>
+                </label>
+                <template v-else>
+                    <label>
+                        <div class="label py-1"><span class="text-xs">开始日期</span></div>
+                        <input v-model="range_start" type="date" class="input input-sm w-40"
+                            :disabled="loading || overview_loading" @change="apply_range" />
+                    </label>
+                    <label>
+                        <div class="label py-1"><span class="text-xs">结束日期（含当日）</span></div>
+                        <input v-model="range_end" type="date" class="input input-sm w-40"
+                            :disabled="loading || overview_loading" @change="apply_range" />
+                    </label>
+                    <p v-if="range_start && range_end && range_start > range_end" class="pb-1.5 text-xs text-error">
+                        开始日期不能晚于结束日期，当前暂按不限范围查询
+                    </p>
+                </template>
+                <button type="button" class="btn btn-ghost btn-sm mb-0.5" :disabled="loading || overview_loading"
+                    @click="range_mode = 'year'; range_year = CURRENT_YEAR; range_start = ''; range_end = ''; apply_range()">恢复默认</button>
             </div>
         </section>
 
@@ -222,6 +298,7 @@ onMounted(() => {
 
                     <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-base-300 pt-3 text-xs text-base-content/55">
                         <span>本月 <b class="font-semibold tabular-nums text-base-content">{{ hours_text(item.month_run_hours) }}</b> 小时</span>
+                        <span>{{ range_year_label }} <b class="font-semibold tabular-nums text-base-content">{{ hours_text(item.year_run_hours) }}</b> 小时</span>
                         <span>累计 <b class="font-semibold tabular-nums text-base-content">{{ hours_text(item.total_run_hours) }}</b> 小时</span>
                         <span>{{ item.record_count }} 条</span>
                     </div>
@@ -253,7 +330,7 @@ onMounted(() => {
                         </select>
                     </label>
                     <button type="button" class="btn btn-ghost btn-sm mb-0.5" :disabled="loading"
-                        @click="filters = { station_name: '', run_status: '' }; apply_filters()">重置</button>
+                        @click="filters = { station_name: '', run_status: '' }; apply_filters()">重置筛选</button>
                 </div>
             </div>
 
@@ -274,7 +351,7 @@ onMounted(() => {
 
                 <div v-else-if="rows.length === 0" class="p-14">
                     <EmptyState compact icon="inbox" title="暂无运行记录"
-                        :description="(filters.station_name || filters.run_status) ? '可调整筛选条件后重试' : '后台新增记录后会显示在这里'" />
+                        :description="(filters.station_name || filters.run_status || range_mode === 'custom') ? '可调整筛选条件或时间范围后重试' : '后台新增记录后会显示在这里'" />
                 </div>
 
                 <div v-else class="overflow-x-auto">
