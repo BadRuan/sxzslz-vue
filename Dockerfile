@@ -1,5 +1,5 @@
 # 阶段一：构建 Vue 项目
-FROM docker.1ms.run/library/node:26-alpine AS builder
+FROM docker.1ms.run/library/node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS builder
 # 构建期屏蔽宿主代理：podman/buildah 会把宿主 http(s)_proxy 传进构建步骤，
 # 容器内 127.0.0.1:<port> 无代理服务会导致 npm ci Connection refused。
 # 与后端 Dockerfile 同款处理；npmmirror 直连即可，无需代理。
@@ -12,7 +12,8 @@ COPY . .
 RUN npm run build
 
 # 阶段二：生成最终 Nginx 镜像（以非 root 运行，监听 8080）
-FROM docker.1ms.run/library/nginx:alpine
+# 基础镜像锁 digest（docker.1ms.run OCI index digest，2026-12-10 解析），与后端 FROM 同款做法
+FROM docker.1ms.run/library/nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
 # 静态产物；COPY 直接给最终属主，避免运行期再 chown
 COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
 # nginx.conf 是完整主配置（含 pid / 临时目录改到 /tmp、listen 8080）
