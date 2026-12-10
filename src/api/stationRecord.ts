@@ -27,18 +27,30 @@ export interface StationRecord {
     created_at: string;
 }
 
+/** 时间范围参数（R5）：overview 的 year 与 start_date/end_date 互斥，同传后端 400 */
+export interface StationRangeQuery {
+    /** 自然年（左闭右开：1 月 1 日 00:00 ~ 次年 1 月 1 日） */
+    year?: number;
+    /** 自定义起始日 YYYY-MM-DD，须与 end_date 成对 */
+    start_date?: string;
+    /** 自定义结束日 YYYY-MM-DD（含当日），须与 start_date 成对 */
+    end_date?: string;
+}
+
 /** 单站汇总（对应后端 StationOverviewOut；固定 12 条，按泵站常量顺序） */
 export interface StationOverview {
     station_name: string;
     latest_record: StationRecord | null;
-    /** 本月 1 日 00:00 起累计运行小时 */
+    /** 本月 1 日 00:00 起累计运行小时（固定口径，不随范围参数变化） */
     month_run_hours: number;
+    /** 所选范围（year 或 start_date~end_date，缺省当前自然年）累计运行小时 */
+    year_run_hours: number;
     total_run_hours: number;
     record_count: number;
 }
 
 /** 列表查询：空串不传（后端 Optional = None） */
-export interface StationRecordQuery {
+export interface StationRecordQuery extends StationRangeQuery {
     station_name?: string;
     run_status?: RunStatus | '';
     page?: number;
@@ -66,9 +78,9 @@ export type StationRecordUpdate = Partial<StationRecordCreate>;
 
 const BASE = '/station-records';
 
-/** 公开汇总（匿名可读，不按账号收敛） */
-export function getPublicOverview(): Promise<StationOverview[]> {
-    return apiService.get(`${BASE}/public/overview/`, undefined, { skip_auth: true });
+/** 公开汇总（匿名可读，不按账号收敛）；range 为 R5 时间范围参数 */
+export function getPublicOverview(range: StationRangeQuery = {}): Promise<StationOverview[]> {
+    return apiService.get(`${BASE}/public/overview/`, { ...range }, { skip_auth: true });
 }
 
 /** 公开明细分页（匿名可读） */
