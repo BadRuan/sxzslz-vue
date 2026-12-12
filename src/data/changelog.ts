@@ -27,6 +27,20 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
     {
+        version: '1.11.1',
+        date: '2026-12-12',
+        title: '换头像的预览框恢复正常大小了',
+        groups: [
+            {
+                kind: 'fix',
+                items: [
+                    '修复换头像时预览图被压小的问题：方图和横图现在会铺满整个预览框，和之前看到的一样大，只有特别瘦长的竖图才会适当收窄，不会再把弹窗撑得一屏放不下',
+                    '换头像的窗口在旧一些的浏览器上也能正常打开了，不会再出现框线画不出来的情况',
+                ],
+            },
+        ],
+    },
+    {
         version: '1.11.0',
         date: '2026-12-12',
         title: '账户头像可以自己换，运行记录支持 Excel 导入导出',
