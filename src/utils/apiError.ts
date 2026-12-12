@@ -125,3 +125,29 @@ export const is_canceled_error = (error: unknown): boolean => {
     if (error instanceof Error && error.name === 'AbortError') return true;
     return as_api_error_like(error)?.code === 'ERR_CANCELED';
 };
+
+/**
+ * Blob 响应体错误文案：responseType 'blob' 的下载/导出接口失败时（如导出超 10000 行后端 400），
+ * JSON `detail` 藏在 Blob 里，同步的 api_error_detail 解析不到；此处异步读 Blob 为文本后按同一套规则提取。
+ */
+export const api_error_detail_async = async (error: unknown, fallback: string): Promise<string> => {
+    if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+        const status = error.response.status;
+        try {
+            const text = await error.response.data.text();
+            if (text.trim()) {
+                try {
+                    const parsed = JSON.parse(text) as unknown;
+                    return detail_from_payload(parsed) ?? http_status_message(status, fallback);
+                } catch {
+                    // 非 JSON 的 Blob（如网关 HTML 错误页）：按纯文本 / 状态码兜底
+                    return detail_from_payload(text) ?? http_status_message(status, fallback);
+                }
+            }
+            return http_status_message(status, fallback);
+        } catch {
+            // Blob 读取失败：退回原流程
+        }
+    }
+    return api_error_detail(error, fallback);
+};

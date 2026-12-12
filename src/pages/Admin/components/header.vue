@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/store/auth';
+import UserAvatar from '@/components/UserAvatar.vue';
+import AvatarCropModal from '@/components/AvatarCropModal.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -12,8 +14,8 @@ const page_title = computed(() => String(route.meta.title ?? '管理后台'));
 
 const nickname = computed(() => auth_store.user?.nickname ?? '…');
 
-/** 头像占位：取昵称首字，比通用人形图标更有辨识度 */
-const initial = computed(() => nickname.value.trim().charAt(0) || '管');
+/** 更换头像弹窗：点击顶栏头像打开（上传走 1:1 正方形裁剪，成功后即时更新） */
+const show_avatar_modal = ref(false);
 
 /** 角色文案：与昵称同一行只出现一次，避免「超级管理员」重复占位 */
 const role_text = computed(() =>
@@ -69,13 +71,12 @@ const handle_logout = () => {
         </div>
 
         <div class="flex shrink-0 items-center gap-2 sm:gap-3">
-            <!-- 用户：头像 + 昵称 + 角色徽章（角色信息只在此处出现一次） -->
+            <!-- 用户：头像 + 昵称 + 角色徽章（角色信息只在此处出现一次）；点击头像可更换 -->
             <div class="flex items-center gap-2">
-                <div class="avatar avatar-placeholder">
-                    <div class="w-8 rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                        {{ initial }}
-                    </div>
-                </div>
+                <button type="button" class="avatar avatar-placeholder" title="更换头像" aria-label="更换头像"
+                    @click="show_avatar_modal = true">
+                    <UserAvatar :url="auth_store.user?.avatar_url ?? null" :nickname="nickname" size-class="h-8 w-8" />
+                </button>
                 <div class="hidden items-center gap-1.5 sm:flex">
                     <span class="max-w-[8.5rem] truncate text-sm font-medium text-base-content">{{ nickname }}</span>
                     <span class="badge badge-sm whitespace-nowrap" :class="role_badge_class">{{ role_text }}</span>
@@ -108,4 +109,7 @@ const handle_logout = () => {
             </button>
         </div>
     </header>
+
+    <!-- 更换头像（上传 + 1:1 正方形裁剪；成功/删除后 auth_store 即时更新，顶栏随之刷新） -->
+    <AvatarCropModal v-model="show_avatar_modal" :current-url="auth_store.user?.avatar_url ?? null" />
 </template>

@@ -1,4 +1,4 @@
-import apiService from '@/utils/apiService';
+import apiService, { type UploadOptions } from '@/utils/apiService';
 import type { PageResponse } from '@/store/article';
 
 /** 运行情况三值，与后端 service/station_record.py 的 RUN_STATUSES 一致 */
@@ -103,4 +103,40 @@ export function updateRecord(id: number, data: StationRecordUpdate): Promise<Sta
 
 export function deleteRecord(id: number): Promise<void> {
     return apiService.delete(`${BASE}/${id}`);
+}
+
+// —— 导入 / 导出（R7：GET /export、GET /template、POST /import，均需登录） ——
+
+/** 导入结果（对应后端 POST /station-records/import 响应）：成功行数 + 逐行错误报告 */
+export interface ImportReport {
+    imported: number,
+    errors: { row: number, reason: string }[],
+}
+
+/** 导出查询：复用列表筛选参数（station_name / run_status / year / start_date~end_date） */
+export type StationRecordExportQuery = StationRecordQuery;
+
+/** 过滤空值并拼 URL 查询串（'?' 开头）；无有效参数返回空串，避免多余 '?' */
+const build_query = (params: object): string => {
+    const entries = Object.entries(params)
+        .filter(([, value]) => value !== undefined && value !== null && value !== '');
+    if (entries.length === 0) return '';
+    return `?${entries
+        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+        .join('&')}`;
+};
+
+/** 按当前筛选条件导出 xlsx（登录；Blob 由页面触发下载，文件名后端给定） */
+export function exportRecords(params: StationRecordExportQuery = {}): Promise<Blob> {
+    return apiService.download(`${BASE}/export${build_query(params)}`);
+}
+
+/** 下载导入模板 xlsx（登录；含 13 列中文表头与示例行，运行小时列标注自动计算） */
+export function downloadTemplate(): Promise<Blob> {
+    return apiService.download(`${BASE}/template`);
+}
+
+/** 导入运行记录 xlsx（登录；multipart 字段名 file，返回成功行数与逐行错误报告） */
+export function importRecords(file: File, options: UploadOptions = {}): Promise<ImportReport> {
+    return apiService.uploadWithProgress<ImportReport>(`${BASE}/import`, file, options);
 }

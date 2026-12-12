@@ -7,6 +7,7 @@ import EmptyState from '@/components/EmptyState.vue';
 import { useBaseinfoStore, type UserModel } from '@/store/base';
 import { useAuthStore } from '@/store/auth';
 import { api_error_detail } from '@/utils/apiError';
+import UserAvatar from '@/components/UserAvatar.vue';
 
 const auth_store = useAuthStore();
 const baseinfo_store = useBaseinfoStore();
@@ -240,6 +241,7 @@ onMounted(load_users);
                 <thead class="border-b border-base-300 text-base-content/60">
                     <tr class="text-center">
                         <th class="px-4 py-4 font-medium">序号</th>
+                        <th class="px-4 py-4 font-medium">头像</th>
                         <th class="px-4 py-4 font-medium">昵称</th>
                         <!-- 后端 UserOut 不返回 username（见对接文档 §10），只能展示 slug -->
                         <th class="px-4 py-4 font-medium">slug</th>
@@ -250,7 +252,7 @@ onMounted(load_users);
                 </thead>
                 <tbody class="divide-y divide-base-300 divide-dashed">
                     <tr v-if="!list_error && users.length === 0">
-                        <td colspan="6" class="px-6 py-8 text-center">
+                        <td colspan="7" class="px-6 py-8 text-center">
                             <EmptyState compact icon="user" title="暂无账户" />
                         </td>
                     </tr>
@@ -258,6 +260,12 @@ onMounted(load_users);
                         class="text-center hover:bg-base-200 link-transition"
                         :class="{ 'opacity-60': !is_active_of(item) }">
                         <td class="px-4 py-3.5 text-base-content/60">{{ row_index(index) }}</td>
+                        <td class="px-4 py-3">
+                            <div class="flex justify-center">
+                                <UserAvatar :url="item.avatar_url ?? null" :nickname="item.nickname"
+                                    size-class="h-8 w-8" />
+                            </div>
+                        </td>
                         <td class="px-4 py-3 text-base-content/80">
                             <div class="max-w-[10rem] truncate mx-auto" :title="item.nickname">
                                 {{ item.nickname }}
