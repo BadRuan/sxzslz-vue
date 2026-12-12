@@ -32,3 +32,25 @@ export const initial_crop = (img_w: number, img_h: number): CropRect => {
 
 /** 可拖拽下限：屏幕上约 32px，换算回图片像素；1 兜底防止 scale 极大时缩成 0。 */
 export const crop_min_size = (scale: number): number => Math.max(1, Math.round(32 / scale));
+
+export interface PreviewSize {
+    width: number;
+    height: number;
+}
+
+/**
+ * 预览画布显示尺寸：按容器宽度做 contain。
+ * 只有「高 > 宽」的竖长图会被 max_h 封顶，横图与方图始终铺满容器宽度，
+ * 观感与加高度上限之前一致；封顶是为了不让极端竖图把弹窗撑爆。
+ */
+export const preview_size = (base_w: number, img_w: number, img_h: number, max_h: number): PreviewSize => {
+    const fit_h = Math.round((base_w * img_h) / img_w);
+    const is_portrait = img_h > img_w;
+    // 非竖图、或竖图也没超高 → 直接铺满容器宽度
+    if (!is_portrait || fit_h <= max_h) {
+        return { width: Math.max(1, base_w), height: Math.max(1, fit_h) };
+    }
+    // 超高竖图：高度封顶，宽度按比例反算，且不越过容器
+    const width = Math.min(base_w, Math.round((max_h * img_w) / img_h));
+    return { width: Math.max(1, width), height: Math.max(1, max_h) };
+};

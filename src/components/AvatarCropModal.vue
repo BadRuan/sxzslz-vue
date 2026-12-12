@@ -14,7 +14,7 @@ import { useBaseinfoStore } from '@/store/base';
 import apiService, { type UploadPhase, type UploadResult } from '@/utils/apiService';
 import { api_error_detail } from '@/utils/apiError';
 import { IMAGE_ACCEPT, validate_images } from '@/utils/upload';
-import { type CropRect, clamp_crop, crop_min_size, initial_crop } from '@/utils/crop';
+import { type CropRect, clamp_crop, crop_min_size, initial_crop, preview_size } from '@/utils/crop';
 
 const props = withDefaults(defineProps<{
     modelValue: boolean,
@@ -170,9 +170,8 @@ const draw = (): void => {
     const base = base_w || 0;
     if (!base) return;
     const dpr = window.devicePixelRatio || 1;
-    // 高度封顶 320，超限时按高度反算宽度，避免竖长图撑爆弹窗
-    const css_h = Math.min(MAX_PREVIEW_H, Math.round(base * img.naturalHeight / img.naturalWidth));
-    const css_w = Math.round(css_h * img.naturalWidth / img.naturalHeight);
+    // contain 布局：按容器宽度铺满，竖长图再把高度封顶到 320，避免撑爆弹窗
+    const { width: css_w, height: css_h } = preview_size(base, img.naturalWidth, img.naturalHeight, MAX_PREVIEW_H);
     canvas.style.width = `${css_w}px`;
     canvas.style.height = `${css_h}px`;
     canvas.width = Math.round(css_w * dpr);
