@@ -7,7 +7,7 @@ ENV http_proxy= https_proxy= all_proxy= no_proxy= \
     HTTP_PROXY= HTTPS_PROXY= ALL_PROXY= NO_PROXY=
 WORKDIR /app
 COPY package*.json ./
-RUN npm config set registry https://registry.npmmirror.com && npm ci
+RUN npm config set registry https://registry.npmmirror.com && npm config set allow-remote root && npm ci
 COPY . .
 RUN npm run build
 
