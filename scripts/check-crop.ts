@@ -32,4 +32,4 @@ assert.ok(inside(clamp_crop({ x: 9999, y: 9999, size: 200 }, 4000, 200), 4000, 2
 assert.ok(inside(initial_crop(4000, 200), 4000, 200));
 assert.ok(inside(initial_crop(50, 50), 50, 50));
 
-console.log('check-crop: 8 类几何断言全部通过');
+console.log('check-crop: 11 条几何断言全部通过');
