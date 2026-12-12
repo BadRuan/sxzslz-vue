@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
- * 更换头像弹窗：选图 → 正方形 1:1 居中裁剪导出 256×256 → POST /image/ → PUT /users/me/avatar。
+ * 更换头像弹窗：选图 → 在预览区拖动方框选取区域（方向键微调）→ 正方形裁剪导出 256×256
+ * → POST /image/ → PUT /users/me/avatar。
  * 上传成功后同步 auth 与 baseinfo store（顶栏/个人页即时更新）；「删除头像」恢复默认 SVG。
- * 裁剪为固定比例居中（无拖拽/缩放/旋转），与预览的 object-fit: cover 口径一致。
+ * 裁剪框默认取图片居中正方形、完全不拖动直接保存即改动前的效果；坐标系一律是图片原始像素，
+ * 屏幕像素与图片像素之间用 scale 换算。
  */
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import AppModal from '@/components/AppModal.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
 import { useAuthStore } from '@/store/auth';
@@ -12,6 +14,7 @@ import { useBaseinfoStore } from '@/store/base';
 import apiService, { type UploadPhase, type UploadResult } from '@/utils/apiService';
 import { api_error_detail } from '@/utils/apiError';
 import { IMAGE_ACCEPT, validate_images } from '@/utils/upload';
+import { type CropRect, clamp_crop, crop_min_size, initial_crop } from '@/utils/crop';
 
 const props = withDefaults(defineProps<{
     modelValue: boolean,
@@ -26,27 +29,50 @@ const emit = defineEmits<{
 const auth_store = useAuthStore();
 const baseinfo_store = useBaseinfoStore();
 
+/** 拖拽模式：移动整个框，或拖动四角改大小 */
+type DragMode = 'move' | 'tl' | 'tr' | 'bl' | 'br';
+type DragState = { mode: DragMode, start_x: number, start_y: number, origin: CropRect };
+
 const file_input = ref<HTMLInputElement | null>(null);
+const canvas_el = ref<HTMLCanvasElement | null>(null);
 const selected_file = ref<File | null>(null);
 const preview_url = ref<string | null>(null);
+/** 已加载的预览图，只在绘制时使用；随预览 URL 一起释放 */
+const preview_img = ref<HTMLImageElement | null>(null);
+/** 裁剪框，图片原始像素坐标；未选图时为 null */
+const crop = ref<CropRect | null>(null);
+const drag = ref<DragState | null>(null);
 const busy = ref(false);
 const error = ref('');
 const percent = ref(0);
 const phase = ref<UploadPhase>('uploading');
+/** 图片像素 → CSS 像素比例，随容器宽度重算 */
+let scale = 1;
+/** 画布内框外遮罩，代替外层圆角容器（canvas 方角无法直接圆角裁剪） */
+let mask_layer: HTMLCanvasElement | null = null;
 
 const close = () => emit('update:modelValue', false);
 
-/** 每次打开重置状态；关闭时清理预览 URL */
+/** 每次打开重置状态；关闭时清理预览 URL（此时画布已卸载，不会有进行中的绘制） */
 watch(() => props.modelValue, (open) => {
     if (open) {
         selected_file.value = null;
         error.value = '';
         percent.value = 0;
-    } else if (preview_url.value) {
-        URL.revokeObjectURL(preview_url.value);
-        preview_url.value = null;
+        reset_preview();
+    } else {
+        reset_preview();
     }
 });
+
+/** 释放预览资源：先清空引用再 revoke，保证不会在绘制中途被回收 */
+const reset_preview = () => {
+    drag.value = null;
+    crop.value = null;
+    preview_img.value = null;
+    if (preview_url.value) URL.revokeObjectURL(preview_url.value);
+    preview_url.value = null;
+};
 
 const pick = (event: Event) => {
     const input = event.target as HTMLInputElement;
@@ -59,9 +85,10 @@ const pick = (event: Event) => {
         return;
     }
     error.value = '';
+    reset_preview();
     selected_file.value = file;
-    if (preview_url.value) URL.revokeObjectURL(preview_url.value);
     preview_url.value = URL.createObjectURL(file);
+    void prepare_crop();
 };
 
 const load_image = (src: string): Promise<HTMLImageElement> => new Promise((resolve, reject) => {
@@ -71,12 +98,206 @@ const load_image = (src: string): Promise<HTMLImageElement> => new Promise((reso
     img.src = src;
 });
 
-/** 正方形 1:1 居中裁剪并缩放到 256×256（行业通用头像尺寸） */
-const crop_square = (img: HTMLImageElement, mime: string): Promise<Blob> =>
+/** 载入预览图、算初始居中裁剪框，等 DOM 更新后按容器尺寸绘制 */
+const prepare_crop = async (): Promise<void> => {
+    const url = preview_url.value;
+    if (!url) return;
+    try {
+        const img = await load_image(url);
+        if (preview_url.value !== url) return; // 期间又换了图
+        preview_img.value = img;
+        crop.value = initial_crop(img.naturalWidth, img.naturalHeight);
+        await nextTick();
+        draw();
+    } catch (e) {
+        error.value = api_error_detail(e, '图片加载失败，请换一张重试');
+    }
+};
+
+/**
+ * 按画布实际显示尺寸绘制：原图铺满 → 生成框外遮罩（destination-out 抠洞，保持圆角）
+ * → 清空 → 遮罩上屏 → 框内重画原图 → 白框与四角控制点。
+ */
+const draw = (): void => {
+    const canvas = canvas_el.value;
+    const img = preview_img.value;
+    const rect = crop.value;
+    if (!canvas || !img || !rect) return;
+
+    // 先量 CSS 尺寸再改 width/height 属性（改属性会让元素按新比例重排）
+    const css_w = canvas.clientWidth;
+    if (!css_w) return;
+    const dpr = window.devicePixelRatio || 1;
+    const css_h = Math.round(css_w * img.naturalHeight / img.naturalWidth);
+    canvas.width = Math.round(css_w * dpr);
+    canvas.height = Math.round(css_h * dpr);
+    canvas.style.height = `${css_h}px`;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+        error.value = '当前浏览器不支持图片裁剪，请更换浏览器后重试';
+        return;
+    }
+    scale = css_w / img.naturalWidth;
+    const w = img.naturalWidth * scale;
+    const h = img.naturalHeight * scale;
+    const rx = rect.x * scale;
+    const ry = rect.y * scale;
+    const rs = rect.size * scale;
+    const radius = Math.min(rs / 2, w / 2, h / 2); // 框居中时与旧圆形预览一致
+
+    if (!mask_layer) mask_layer = document.createElement('canvas');
+    mask_layer.width = canvas.width;
+    mask_layer.height = canvas.height;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // 平铺原图：圆角外自然被清空，无需额外裁切路径
+    ctx.drawImage(img, 0, 0, w, h);
+
+    // 遮罩：整块半透明黑，中间按圆角框抠掉
+    const mask_ctx = mask_layer.getContext('2d');
+    if (mask_ctx) {
+        mask_ctx.setTransform(1, 0, 0, 1, 0, 0);
+        mask_ctx.clearRect(0, 0, mask_layer.width, mask_layer.height);
+        mask_ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        mask_ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        mask_ctx.fillRect(0, 0, css_w, css_h);
+        mask_ctx.globalCompositeOperation = 'destination-out';
+        mask_ctx.beginPath();
+        mask_ctx.roundRect(rx, ry, rs, rs, radius);
+        mask_ctx.fill();
+        ctx.drawImage(mask_layer, 0, 0, css_w, css_h);
+    }
+
+    // 框内不受遮罩影响，重画一遍原图
+    ctx.drawImage(img, rect.x, rect.y, rect.size, rect.size, rx, ry, rs, rs);
+
+    // 白色细框 + 四角实心圆点（深色描边，深色图片上也可见）
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rs, rs, radius);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.lineWidth = 2;
+    for (const [cx, cy] of corner_points(rx, ry, rs)) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    }
+};
+
+/** 四角控制点屏幕坐标（左上、右上、左下、右下） */
+const corner_points = (rx: number, ry: number, rs: number): [number, number][] =>
+    [[rx, ry], [rx + rs, ry], [rx, ry + rs], [rx + rs, ry + rs]];
+
+/** 指针的图片坐标 */
+const to_image_xy = (event: PointerEvent): { x: number, y: number } | null => {
+    const canvas = canvas_el.value;
+    if (!canvas) return null;
+    const box = canvas.getBoundingClientRect();
+    return { x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale };
+};
+
+const on_pointer_down = (event: PointerEvent): void => {
+    const rect = crop.value;
+    const img = preview_img.value;
+    if (!rect || !img || busy.value) return;
+    const point = to_image_xy(event);
+    if (!point) return;
+    // 命中判定在屏幕像素里算：20px 屏幕半径听起来才一致
+    const hit = 20 / scale;
+    const right = rect.x + rect.size;
+    const bottom = rect.y + rect.size;
+    let mode: DragMode | null = null;
+    if (Math.hypot(point.x - rect.x, point.y - rect.y) <= hit) mode = 'tl';
+    else if (Math.hypot(point.x - right, point.y - rect.y) <= hit) mode = 'tr';
+    else if (Math.hypot(point.x - rect.x, point.y - bottom) <= hit) mode = 'bl';
+    else if (Math.hypot(point.x - right, point.y - bottom) <= hit) mode = 'br';
+    else if (point.x >= rect.x && point.x <= right && point.y >= rect.y && point.y <= bottom) mode = 'move';
+    if (!mode) return;
+
+    canvas_el.value?.focus(); // 让方向键微调即刻可用
+    event.preventDefault();
+    event.currentTarget instanceof HTMLElement && event.currentTarget.setPointerCapture(event.pointerId);
+    drag.value = {
+        mode,
+        start_x: event.clientX,
+        start_y: event.clientY,
+        origin: { ...rect },
+    };
+};
+
+const on_pointer_move = (event: PointerEvent): void => {
+    const state = drag.value;
+    const img = preview_img.value;
+    if (!state || !img) return;
+    event.preventDefault();
+    const dx = (event.clientX - state.start_x) / scale;
+    const dy = (event.clientY - state.start_y) / scale;
+    const o = state.origin;
+    let next: CropRect;
+
+    if (state.mode === 'move') {
+        next = { x: o.x + dx, y: o.y + dy, size: o.size };
+    } else {
+        // 角模式以对角为锚点，边长取指针到锚点的较小跨度，保证正方形
+        const anchor_x = state.mode === 'tl' || state.mode === 'bl' ? o.x + o.size : o.x;
+        const anchor_y = state.mode === 'tl' || state.mode === 'tr' ? o.y + o.size : o.y;
+        const span_x = Math.abs(point_span(anchor_x, o.x + dx, state.mode === 'tl' || state.mode === 'bl'));
+        const span_y = Math.abs(point_span(anchor_y, o.y + dy, state.mode === 'tl' || state.mode === 'tr'));
+        const size = Math.min(
+            Math.max(Math.min(span_x, span_y), crop_min_size(scale)),
+            img.naturalWidth, img.naturalHeight,
+        );
+        next = {
+            size,
+            x: state.mode === 'tl' || state.mode === 'bl' ? anchor_x - size : anchor_x,
+            y: state.mode === 'tl' || state.mode === 'tr' ? anchor_y - size : anchor_y,
+        };
+    }
+
+    crop.value = clamp_crop(next, img.naturalWidth, img.naturalHeight);
+    draw();
+};
+
+/** 从锚点指向指针一侧的跨度；拖过锚点反向时不产生负边长 */
+const point_span = (anchor: number, pointer: number, negative: boolean): number =>
+    negative ? anchor - pointer : pointer - anchor;
+
+const end_drag = (event: PointerEvent): void => {
+    const el = event.currentTarget;
+    if (el instanceof HTMLElement && el.hasPointerCapture(event.pointerId)) {
+        el.releasePointerCapture(event.pointerId);
+    }
+    drag.value = null;
+};
+
+/** 方向键微调：步进是图片像素（不乘 scale），Shift 加速到 10px */
+const on_keydown = (event: KeyboardEvent): void => {
+    const rect = crop.value;
+    const img = preview_img.value;
+    if (!rect || !img) return;
+    const step = event.shiftKey ? 10 : 1;
+    let dx = 0;
+    let dy = 0;
+    if (event.key === 'ArrowLeft') dx = -step;
+    else if (event.key === 'ArrowRight') dx = step;
+    else if (event.key === 'ArrowUp') dy = -step;
+    else if (event.key === 'ArrowDown') dy = step;
+    else return;
+    event.preventDefault(); // 防页面滚动
+    crop.value = clamp_crop({ x: rect.x + dx, y: rect.y + dy, size: rect.size }, img.naturalWidth, img.naturalHeight);
+    draw();
+};
+
+/** 正方形裁剪（rect 为图片像素坐标）并缩放到 256×256（行业通用头像尺寸） */
+const crop_square = (img: HTMLImageElement, mime: string, rect: CropRect): Promise<Blob> =>
     new Promise((resolve, reject) => {
-        const size = Math.min(img.naturalWidth, img.naturalHeight);
-        const sx = (img.naturalWidth - size) / 2;
-        const sy = (img.naturalHeight - size) / 2;
         const canvas = document.createElement('canvas');
         canvas.width = 256;
         canvas.height = 256;
@@ -85,7 +306,8 @@ const crop_square = (img: HTMLImageElement, mime: string): Promise<Blob> =>
             reject(new Error('当前浏览器不支持图片裁剪，请更换浏览器后重试'));
             return;
         }
-        ctx.drawImage(img, sx, sy, size, size, 0, 0, 256, 256);
+        // rect 取值保留小数：奇偶差为奇数时居中位置是 .5，取整会偏半像素
+        ctx.drawImage(img, rect.x, rect.y, rect.size, rect.size, 0, 0, 256, 256);
         canvas.toBlob(
             (blob) => (blob ? resolve(blob) : reject(new Error('图片处理失败，请换一张重试'))),
             mime, 0.92,
@@ -94,14 +316,15 @@ const crop_square = (img: HTMLImageElement, mime: string): Promise<Blob> =>
 
 const save_avatar = async () => {
     const file = selected_file.value;
-    const preview = preview_url.value;
-    if (!file || !preview || busy.value) return;
+    const img = preview_img.value;
+    if (!file || !img || busy.value) return;
     busy.value = true;
     error.value = '';
     try {
         const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file.type : 'image/png';
         const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
-        const blob = await crop_square(await load_image(preview), mime);
+        const rect = crop.value ?? initial_crop(img.naturalWidth, img.naturalHeight);
+        const blob = await crop_square(img, mime, rect);
         const avatar_file = new File([blob], `avatar-${Date.now()}.${ext}`, { type: mime });
         const uploaded = await apiService.uploadWithProgress<UploadResult>('/image/', avatar_file, {
             on_progress: (p) => { percent.value = p; },
@@ -145,17 +368,17 @@ const sync_baseinfo = (avatar_url: string | null) => {
     <AppModal :model-value="modelValue" max-width="max-w-sm" title="更换头像"
         @update:model-value="(v) => emit('update:modelValue', v)">
         <div class="flex flex-col items-center gap-4">
-            <!-- 选中图片后显示正方形裁剪预览；未选择时展示当前头像（无则默认 SVG） -->
-            <div v-if="preview_url" class="avatar">
-                <div class="h-28 w-28 overflow-hidden rounded-full">
-                    <img :src="preview_url" class="h-full w-full object-cover" alt="头像预览" />
-                </div>
-            </div>
+            <!-- 选中图片后显示可拖动裁剪框；未选择时展示当前头像（无则默认 SVG） -->
+            <canvas v-if="preview_url" ref="canvas_el" class="block w-full touch-none cursor-move rounded-full"
+                tabindex="0" role="img" aria-label="头像裁剪预览，可拖动方框或四角选择区域" @pointerdown="on_pointer_down"
+                @pointermove="on_pointer_move" @pointerup="end_drag" @pointercancel="end_drag"
+                @keydown="on_keydown" @dragstart.prevent></canvas>
             <UserAvatar v-else :url="currentUrl" :nickname="auth_store.user?.nickname"
                 size-class="h-28 w-28" />
 
             <p class="text-center text-xs text-base-content/55">
-                支持 JPG / PNG / WebP / GIF / BMP 等常见图片；将按正方形 1:1 居中裁剪，导出 256×256。
+                支持 JPG / PNG / WebP / GIF / BMP 等常见图片。拖动方框选择头像区域，拖动四角调整大小；
+                选中后按方向键可微调。将导出 256×256 正方形头像。
             </p>
             <p v-if="error" role="alert" class="w-full text-center text-sm text-error">{{ error }}</p>
 
