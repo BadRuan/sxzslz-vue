@@ -6,7 +6,7 @@
  * 裁剪框默认取图片居中正方形、完全不拖动直接保存即改动前的效果；坐标系一律是图片原始像素，
  * 屏幕像素与图片像素之间用 scale 换算。
  */
-import { nextTick, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AppModal from '@/components/AppModal.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
 import { useAuthStore } from '@/store/auth';
@@ -50,6 +50,44 @@ const phase = ref<UploadPhase>('uploading');
 let scale = 1;
 /** 画布内框外遮罩，代替外层圆角容器（canvas 方角无法直接圆角裁剪） */
 let mask_layer: HTMLCanvasElement | null = null;
+/** 预览区可用宽度（父容器宽度），作为画布尺寸的唯一基准，不受画布自身 style 影响 */
+let base_w = 0;
+
+/** 预览高度上限：竖长图不撑爆弹窗 */
+const MAX_PREVIEW_H = 320;
+
+/** 圆角矩形路径：roundRect 不可用时用 arcTo 手写，兼容老浏览器 */
+const draw_rounded_rect = (
+    ctx: CanvasRenderingContext2D,
+    x: number, y: number, w: number, h: number, r: number,
+): void => {
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, r);
+        return;
+    }
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+};
+
+/** 重算预览区基准宽度：父容器宽度，画布宽度为 auto 时回退到自身宽度 */
+const measure_base = (): void => {
+    const canvas = canvas_el.value;
+    const host = canvas?.parentElement;
+    if (!canvas || !host) return;
+    base_w = host.clientWidth || canvas.clientWidth;
+};
+
+/** 窗口尺寸变化是按内容渲染的，弹窗宽度随之改变：重取基准并重绘 */
+const on_resize = (): void => {
+    measure_base();
+    draw();
+};
 
 const close = () => emit('update:modelValue', false);
 
@@ -64,6 +102,9 @@ watch(() => props.modelValue, (open) => {
         reset_preview();
     }
 });
+
+window.addEventListener('resize', on_resize);
+onBeforeUnmount(() => window.removeEventListener('resize', on_resize));
 
 /** 释放预览资源：先清空引用再 revoke，保证不会在绘制中途被回收 */
 const reset_preview = () => {
@@ -108,6 +149,7 @@ const prepare_crop = async (): Promise<void> => {
         preview_img.value = img;
         crop.value = initial_crop(img.naturalWidth, img.naturalHeight);
         await nextTick();
+        measure_base();
         draw();
     } catch (e) {
         error.value = api_error_detail(e, '图片加载失败，请换一张重试');
@@ -124,14 +166,17 @@ const draw = (): void => {
     const rect = crop.value;
     if (!canvas || !img || !rect) return;
 
-    // 先量 CSS 尺寸再改 width/height 属性（改属性会让元素按新比例重排）
-    const css_w = canvas.clientWidth;
-    if (!css_w) return;
+    // 宽度基准取父容器（base_w），不读 canvas.clientWidth：后者改过 style 后就不再等于容器宽度
+    const base = base_w || 0;
+    if (!base) return;
     const dpr = window.devicePixelRatio || 1;
-    const css_h = Math.round(css_w * img.naturalHeight / img.naturalWidth);
+    // 高度封顶 320，超限时按高度反算宽度，避免竖长图撑爆弹窗
+    const css_h = Math.min(MAX_PREVIEW_H, Math.round(base * img.naturalHeight / img.naturalWidth));
+    const css_w = Math.round(css_h * img.naturalWidth / img.naturalHeight);
+    canvas.style.width = `${css_w}px`;
+    canvas.style.height = `${css_h}px`;
     canvas.width = Math.round(css_w * dpr);
     canvas.height = Math.round(css_h * dpr);
-    canvas.style.height = `${css_h}px`;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) {
@@ -139,8 +184,8 @@ const draw = (): void => {
         return;
     }
     scale = css_w / img.naturalWidth;
-    const w = img.naturalWidth * scale;
-    const h = img.naturalHeight * scale;
+    const w = css_w;
+    const h = css_h;
     const rx = rect.x * scale;
     const ry = rect.y * scale;
     const rs = rect.size * scale;
@@ -165,8 +210,7 @@ const draw = (): void => {
         mask_ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
         mask_ctx.fillRect(0, 0, css_w, css_h);
         mask_ctx.globalCompositeOperation = 'destination-out';
-        mask_ctx.beginPath();
-        mask_ctx.roundRect(rx, ry, rs, rs, radius);
+        draw_rounded_rect(mask_ctx, rx, ry, rs, rs, radius);
         mask_ctx.fill();
         ctx.drawImage(mask_layer, 0, 0, css_w, css_h);
     }
@@ -175,8 +219,7 @@ const draw = (): void => {
     ctx.drawImage(img, rect.x, rect.y, rect.size, rect.size, rx, ry, rs, rs);
 
     // 白色细框 + 四角实心圆点（深色描边，深色图片上也可见）
-    ctx.beginPath();
-    ctx.roundRect(rx, ry, rs, rs, radius);
+    draw_rounded_rect(ctx, rx, ry, rs, rs, radius);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
     ctx.stroke();
@@ -368,11 +411,14 @@ const sync_baseinfo = (avatar_url: string | null) => {
     <AppModal :model-value="modelValue" max-width="max-w-sm" title="更换头像"
         @update:model-value="(v) => emit('update:modelValue', v)">
         <div class="flex flex-col items-center gap-4">
-            <!-- 选中图片后显示可拖动裁剪框；未选择时展示当前头像（无则默认 SVG） -->
-            <canvas v-if="preview_url" ref="canvas_el" class="block w-full touch-none cursor-move rounded-full"
-                tabindex="0" role="img" aria-label="头像裁剪预览，可拖动方框或四角选择区域" @pointerdown="on_pointer_down"
-                @pointermove="on_pointer_move" @pointerup="end_drag" @pointercancel="end_drag"
-                @keydown="on_keydown" @dragstart.prevent></canvas>
+            <!-- 选中图片后显示可拖动裁剪框；未选择时展示当前头像（无则默认 SVG）。
+                 预览区宽度由 JS 显式控制，容器用 flex 居中，窄画布（竖长图）不会贴左 -->
+            <div v-if="preview_url" class="flex w-full justify-center">
+                <canvas ref="canvas_el" class="block touch-none cursor-move rounded-full"
+                    tabindex="0" role="img" aria-label="头像裁剪预览，可拖动方框或四角选择区域" @pointerdown="on_pointer_down"
+                    @pointermove="on_pointer_move" @pointerup="end_drag" @pointercancel="end_drag"
+                    @keydown="on_keydown" @dragstart.prevent></canvas>
+            </div>
             <UserAvatar v-else :url="currentUrl" :nickname="auth_store.user?.nickname"
                 size-class="h-28 w-28" />
 
