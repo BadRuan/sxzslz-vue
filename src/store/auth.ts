@@ -20,6 +20,13 @@ export interface AuthUserModel {
     is_superuser: boolean,
     /** 停用/启用；后端未上线该字段时缺省视为启用 */
     is_active?: boolean,
+    /** 头像 URL；未设置（或后端未上线该字段）时为 null，前端渲染默认 SVG */
+    avatar_url?: string | null,
+}
+
+/** PUT/DELETE /users/me/avatar 的响应体：设置后返回新头像 URL，清除后为 null */
+export interface AvatarResult {
+    avatar_url: string | null,
 }
 
 /** PUT /auth/password 请求体：new_password 服务端要求至少 6 位 */
@@ -54,6 +61,14 @@ const request_me = () => apiService.get<AuthUserModel>('/auth/me');
 
 const request_change_password = (data: PasswordChangeInput) =>
     apiService.put<DetailResponse>('/auth/password', data);
+
+/** 设置本人头像：关联已上传的 image slug，成功后返回新的头像 URL */
+const request_set_avatar = (avatar_slug: string) =>
+    apiService.put<AvatarResult>('/users/me/avatar', { avatar_slug });
+
+/** 清除本人头像：仅解除关联（不删除原图），返回 avatar_url=null */
+const request_clear_avatar = () =>
+    apiService.delete<AvatarResult>('/users/me/avatar');
 
 // —— 用户账户管理（仅超管；POST/PATCH/DELETE 均带 JWT） ——
 
@@ -219,6 +234,32 @@ export const useAuthStore = defineStore('auth', () => {
         }
     }
 
+    /**
+     * 设置本人头像：先经 POST /image/ 上传得到 slug，再关联到本人账户。
+     * 成功返回新的头像 URL（已同步进 user.avatar_url，顶栏/个人页即时更新）。
+     * 失败：404 slug 对应图片不存在 / 403 非本人（本接口恒为本人）。
+     */
+    const set_avatar = async (avatar_slug: string): Promise<string | null> => {
+        try {
+            const res = await request_set_avatar(avatar_slug)
+            if (user.value) user.value.avatar_url = res.avatar_url
+            return res.avatar_url
+        } catch (error: any) {
+            throw new Error(api_error_detail(error, '头像设置失败，请稍后重试'))
+        }
+    }
+
+    /** 清除本人头像（恢复默认 SVG）：仅解除 image 关联，原图不删除；无头像时幂等返回 null */
+    const clear_avatar = async (): Promise<string | null> => {
+        try {
+            const res = await request_clear_avatar()
+            if (user.value) user.value.avatar_url = res.avatar_url
+            return res.avatar_url
+        } catch (error: any) {
+            throw new Error(api_error_detail(error, '头像删除失败，请稍后重试'))
+        }
+    }
+
     return {
         user,
         loading,
@@ -237,5 +278,7 @@ export const useAuthStore = defineStore('auth', () => {
         reset_user_password,
         set_user_active,
         adjust_points,
+        set_avatar,
+        clear_avatar,
     }
 })

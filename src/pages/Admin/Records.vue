@@ -9,13 +9,17 @@ import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import { useStationStore } from '@/store/station';
 import { useAuthStore } from '@/store/auth';
 import { usePermissions } from '@/composables/usePermissions';
-import { api_error_detail } from '@/utils/apiError';
+import { api_error_detail, api_error_detail_async } from '@/utils/apiError';
 import {
     RUN_STATUSES,
     createRecord,
     deleteRecord,
+    downloadTemplate,
+    exportRecords,
     getRecords,
+    importRecords,
     updateRecord,
+    type ImportReport,
     type RunStatus,
     type StationRecord,
 } from '@/api/stationRecord';
@@ -283,6 +287,105 @@ const run_delete = async () => {
     }
 };
 
+// —— 导入 / 导出（R7：GET /export、GET /template、POST /import，均需登录） ——
+const exporting = ref(false);
+
+/** Blob 触发浏览器下载（axios 已带 JWT；文件名后端 Content-Disposition 给出，前端兜底默认名） */
+const save_blob = (blob: Blob, fallback_name: string) => {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fallback_name;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+};
+
+/** 导出：按当前筛选条件（泵站 / 运行情况）下载 xlsx */
+const run_export = async () => {
+    if (exporting.value) return;
+    action_error.value = '';
+    exporting.value = true;
+    try {
+        const params = {
+            ...(filters.value.station_name ? { station_name: filters.value.station_name } : {}),
+            ...(filters.value.run_status ? { run_status: filters.value.run_status } : {}),
+        };
+        const blob = await exportRecords(params);
+        save_blob(blob, `运行记录-${dayjs().format('YYYYMMDD')}.xlsx`);
+        flash_success('运行记录已导出');
+    } catch (error) {
+        action_error.value = await api_error_detail_async(error, '导出失败，请稍后重试');
+    } finally {
+        exporting.value = false;
+    }
+};
+
+/** 下载导入模板（13 列中文表头 + 示例行，运行小时列标注自动计算） */
+const run_download_template = async () => {
+    action_error.value = '';
+    try {
+        const blob = await downloadTemplate();
+        save_blob(blob, '运行记录导入模板.xlsx');
+        flash_success('模板已下载，按表头填写后即可导入');
+    } catch (error) {
+        action_error.value = await api_error_detail_async(error, '模板下载失败，请稍后重试');
+    }
+};
+
+// —— 导入：选文件 → 上传（带进度）→ 展示后端逐行校验结果 ——
+const show_import_modal = ref(false);
+const import_file = ref<File | null>(null);
+const importing = ref(false);
+const import_percent = ref(0);
+const import_phase = ref<'uploading' | 'processing'>('uploading');
+const import_error = ref('');
+const import_report = ref<ImportReport | null>(null);
+
+const open_import = () => {
+    import_file.value = null;
+    import_error.value = '';
+    import_report.value = null;
+    import_percent.value = 0;
+    import_phase.value = 'uploading';
+    show_import_modal.value = true;
+};
+
+/** 选择文件：仅收 .xlsx（模板导出的文件同样可用）；input.value 清空以便重选同一文件 */
+const pick_import_file = (event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.xlsx')) {
+        import_error.value = '请选择 .xlsx 格式的 Excel 文件';
+        return;
+    }
+    import_file.value = file;
+    import_error.value = '';
+};
+
+const run_import = async () => {
+    const file = import_file.value;
+    if (!file || importing.value) return;
+    import_error.value = '';
+    import_report.value = null;
+    importing.value = true;
+    try {
+        const report = await importRecords(file, {
+            on_progress: (percent) => { import_percent.value = percent; },
+            on_phase: (phase) => { import_phase.value = phase; },
+        });
+        import_report.value = report;
+        if (report.imported > 0) await fetch_records();
+    } catch (error) {
+        import_error.value = api_error_detail(error, '导入失败，请检查文件后重试');
+    } finally {
+        importing.value = false;
+    }
+};
+
 onMounted(() => {
     auth_store.ensure_user();
     fetch_records();
@@ -298,7 +401,14 @@ onMounted(() => {
                     {{ is_superuser ? '管理全部泵站的运行记录，可新增、编辑与删除' : '仅显示你上传的运行记录，可新增与编辑' }}
                 </p>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" @click="open_create">新增记录</button>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" class="btn btn-ghost btn-sm" @click="run_download_template">下载模板</button>
+                <button type="button" class="btn btn-ghost btn-sm" :disabled="exporting" @click="run_export">
+                    {{ exporting ? '导出中...' : '导出' }}
+                </button>
+                <button type="button" class="btn btn-outline btn-primary btn-sm" @click="open_import">导入</button>
+                <button type="button" class="btn btn-primary btn-sm" @click="open_create">新增记录</button>
+            </div>
         </div>
 
         <p v-if="action_error" role="alert" class="alert alert-error text-sm">{{ action_error }}</p>
@@ -511,6 +621,57 @@ onMounted(() => {
                     :class="{ 'btn-disabled': deleting }" @click="run_delete">
                     {{ deleting ? '删除中...' : '删除' }}
                 </button>
+            </template>
+        </AppModal>
+
+        <!-- 导入运行记录弹窗：选文件 → 上传（带进度）→ 展示后端逐行校验结果 -->
+        <AppModal v-model="show_import_modal" max-width="max-w-lg" :close-on-backdrop="false" title="导入运行记录">
+            <div v-if="import_report === null" class="space-y-4">
+                <ol class="list-decimal space-y-1 pl-5 text-sm text-base-content/70">
+                    <li>先下载
+                        <button type="button" class="link link-primary" @click="run_download_template">导入模板</button>，
+                        按表头填写泵站、起讫时间、电压、电流等数据（运行小时会自动计算，不用填）
+                    </li>
+                    <li>选择填好的 .xlsx 文件</li>
+                    <li>点击「开始导入」，系统逐行校验后写入</li>
+                </ol>
+                <label class="btn btn-ghost w-full border border-dashed border-base-300" :class="{ 'btn-disabled': importing }">
+                    <template v-if="import_file === null">选择 Excel 文件</template>
+                    <template v-else>{{ import_file.name }}</template>
+                    <input type="file" class="hidden" accept=".xlsx" :disabled="importing" @change="pick_import_file" />
+                </label>
+                <p v-if="import_error" role="alert" class="text-sm text-error">{{ import_error }}</p>
+                <div v-if="importing" class="space-y-1">
+                    <progress class="progress progress-primary w-full" :value="import_percent" max="100"></progress>
+                    <p class="text-xs text-base-content/55">
+                        {{ import_phase === 'processing' ? '正在逐行校验数据...' : `已上传 ${import_percent}%` }}
+                    </p>
+                </div>
+            </div>
+            <div v-else class="space-y-4">
+                <p role="status" class="alert alert-success text-sm">成功导入 {{ import_report.imported }} 行</p>
+                <div v-if="import_report.errors.length > 0">
+                    <p class="mb-2 text-sm text-base-content/70">以下 {{ import_report.errors.length }} 行未导入，请修正后重新导入：</p>
+                    <ul class="max-h-56 space-y-1 overflow-y-auto rounded-box border border-base-300 p-3">
+                        <li v-for="item in import_report.errors" :key="item.row" class="text-sm">
+                            <span class="font-medium tabular-nums">第 {{ item.row }} 行</span>
+                            <span class="text-base-content/60">：{{ item.reason }}</span>
+                        </li>
+                    </ul>
+                </div>
+                <p v-else class="text-xs text-base-content/55">全部行均导入成功，列表已刷新。</p>
+            </div>
+            <template #footer>
+                <template v-if="import_report === null">
+                    <button type="button" class="btn" :disabled="importing" @click="show_import_modal = false">取消</button>
+                    <button type="button" class="btn btn-primary" :disabled="importing || import_file === null"
+                        :class="{ 'btn-disabled': importing }" @click="run_import">
+                        {{ importing ? '导入中...' : '开始导入' }}
+                    </button>
+                </template>
+                <template v-else>
+                    <button type="button" class="btn btn-primary" @click="show_import_modal = false">完成</button>
+                </template>
             </template>
         </AppModal>
     </main>

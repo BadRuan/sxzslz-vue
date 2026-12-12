@@ -19,6 +19,8 @@ export interface UserModel {
     is_superuser: boolean,
     /** 停用/启用（PATCH /users/{id}/status）；后端未上线该字段时缺省视为启用 */
     is_active?: boolean,
+    /** 头像 URL；未设置时为 null（无该字段时前端按 null 处理，渲染默认 SVG） */
+    avatar_url?: string | null,
 }
 
 /** GET /base/ 响应：分类树 + 用户列表（均为公开数据） */

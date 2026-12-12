@@ -3,6 +3,8 @@ import { onMounted, ref, computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
 import { useBaseinfoStore } from '@/store/base';
+import { useAuthStore } from '@/store/auth';
+import UserAvatar from '@/components/UserAvatar.vue';
 import { date_text } from '@/utils/formatters';
 import { categories_compact } from '@/utils/category';
 import { articleService, useArticleStore, type ArticleModel } from '@/store/article';
@@ -63,6 +65,15 @@ const view_count = computed(() =>
 
 const baseinfo_store = useBaseinfoStore();
 const { users } = storeToRefs(baseinfo_store);
+
+const auth_store = useAuthStore();
+
+/** 仅当「当前登录用户 === 本页作者」且已设置头像时展示真实头像；访客/他人主页维持站点默认图 */
+const self_avatar_url = computed(() => {
+    if (user_id === undefined) return null;
+    if (auth_store.user?.id !== user_id) return null;
+    return auth_store.user?.avatar_url ?? null;
+});
 
 // 积分公开接口：失败（后端未就绪 / 作者无积分记录）整块静默隐藏，不影响名片与文章列表。
 // points_loading 用于 hero 区骨架：仅首次请求为 true，避免后续状态切换引起布局跳动
@@ -154,9 +165,12 @@ onMounted(
             <section class="rounded-box border border-base-300 bg-base-100 shadow-sm">
                 <div class="flex flex-col gap-6 pt-6 px-6 pb-7 sm:flex-row sm:items-center sm:justify-between sm:gap-10 sm:px-10">
                     <div class="flex min-w-0 flex-row items-start gap-5">
-                        <!-- daisyUI avatar：ring 让头像与白色卡片形成层次，明暗主题均自适应 -->
+                        <!-- daisyUI avatar：ring 让头像与白色卡片形成层次，明暗主题均自适应；
+                             本人已设头像时展示真实头像，其余情况维持站点默认图 -->
                         <div class="avatar ring-4 ring-base-100">
-                            <div class="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-base-200 sm:h-24 sm:w-24">
+                            <UserAvatar v-if="self_avatar_url" :url="self_avatar_url" :nickname="nickname_text(user_id)"
+                                size-class="h-20 w-20 sm:h-24 sm:w-24" rounded-class="rounded-2xl" />
+                            <div v-else class="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-base-200 sm:h-24 sm:w-24">
                                 <img class="h-full w-full object-cover" :src="url_prefix.pic_prefix + head_img" alt="作者头像">
                             </div>
                         </div>
