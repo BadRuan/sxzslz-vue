@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
 import AppModal from '@/components/AppModal.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -11,7 +12,11 @@ import UserAvatar from '@/components/UserAvatar.vue';
 
 const auth_store = useAuthStore();
 const baseinfo_store = useBaseinfoStore();
+const router = useRouter();
 const { users } = storeToRefs(baseinfo_store);
+
+/** 前台个人页地址：路由表的 href 由 vue-router 计算，避免手拼路径与路由配置漂移 */
+const profile_href = (id: number): string => router.resolve({ name: 'Profile', params: { id } }).href;
 
 /** 默认密码提示文案：对接文档 §2.5，缺省/重置均为 abc123（DEFAULT_USER_PASSWORD） */
 const DEFAULT_PASSWORD_NOTICE = 'abc123';
@@ -267,9 +272,12 @@ onMounted(load_users);
                             </div>
                         </td>
                         <td class="px-4 py-3 text-base-content/80">
-                            <div class="max-w-[10rem] truncate mx-auto" :title="item.nickname">
+                            <!-- 原生 a + target=_blank：新标签打开前台个人页（RouterLink 在浏览器里会被 SPA 拦截，开不出新标签） -->
+                            <a :href="profile_href(item.id)" target="_blank" rel="noopener"
+                                class="link link-hover block max-w-[10rem] truncate mx-auto"
+                                :title="`查看「${item.nickname}」的个人主页`">
                                 {{ item.nickname }}
-                            </div>
+                            </a>
                         </td>
                         <td class="px-4 py-3 text-base-content/70 whitespace-nowrap">{{ item.slug }}</td>
                         <td class="px-4 py-3">
