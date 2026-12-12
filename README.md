@@ -104,6 +104,14 @@ npm run dev   # 或 bun run dev
 
 开发环境 API 经 vite 代理转发：`/api/*` → `http://127.0.0.1:8088/*`（见 `vite.config.ts`；后端地址变更时同步修改 `server.proxy.target`）。如需跳过代理直连后端，可设置环境变量 `VITE_API_BASE`（如 `VITE_API_BASE=http://127.0.0.1:8088/`），接口/图片/文档前缀会统一跟随。
 
+### 回归检查（头像裁剪几何）
+
+```bash
+npm run test:crop
+```
+
+`scripts/check-crop.ts` 用 `node:assert` 跑纯函数断言，覆盖裁剪框初始化/钳制与预览尺寸计算，不依赖 DOM 与浏览器。
+
 ### 构建生产版本
 
 ```bash
