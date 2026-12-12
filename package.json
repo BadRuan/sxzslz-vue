@@ -10,7 +10,8 @@
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "test:pagination": "node scripts/check-pagination.mjs",
-    "test:form-value": "node --experimental-strip-types scripts/check-form-value.ts"
+    "test:form-value": "node --experimental-strip-types scripts/check-form-value.ts",
+    "test:crop": "node --experimental-strip-types scripts/check-crop.ts"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.3",
