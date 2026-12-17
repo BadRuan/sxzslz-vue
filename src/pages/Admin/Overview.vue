@@ -373,7 +373,8 @@ onBeforeUnmount(() => {
             <section class="card rounded-box p-5">
                 <h3 class="mb-3 text-sm font-semibold">分类文章分布</h3>
                 <svg v-if="bar_items.length" :viewBox="`0 0 ${BAR_W} ${BAR_H}`" class="h-45 w-full" role="img" aria-label="分类文章分布柱状图">
-                    <g v-for="item in bar_items" :key="item.name">
+                    <!-- ponytail: 后端 CategorySliceOut 不含 id，同父级不同名下会有重名二级分类；按索引作 key 避免 duplicate key -->
+                    <g v-for="(item, i) in bar_items" :key="i">
                         <rect :x="item.x" :y="item.y" :width="item.w" :height="BAR_H - BAR_PAD_BOTTOM - item.y" rx="4" :fill="item.color">
                             <title>{{ item.name }}：{{ item.count }} 篇</title>
                         </rect>
