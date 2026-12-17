@@ -3,6 +3,7 @@
  * 1) 操作日志文案映射覆盖后端 action / object_type 全集，概览页用的短标签都是两字中文；
  * 2) 存储环形图三扇区数学：空态信号、负值/溢出钳制、三扇区求和恒等；
  * 3) 分类柱状图取数：剔除「其他」、最多 5 项。
+ * 4) 概览页源码布局：KPI/存储卡图标左置居中、文字居中、最近活动面板与「查看全部」入口已移除。
  *
  * 缺陷注入验证：删掉 labels 里任一映射、把短标签改成英文、去掉 bar_categories 的「其他」过滤
  * 或改坏 storage_slices 的钳制，本脚本都会红。
@@ -10,6 +11,7 @@
  * 运行：npm run test:dashboard-ui
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
     ACTION_LABELS,
     ACTION_SHORT_LABELS,
@@ -141,6 +143,24 @@ assert.deepEqual(
 assert.equal(bar_categories([{ name: '其他', count: 1 }]).length, 0)
 assert.deepEqual(bar_categories([]), [])
 
+/* --------------------------- 4. 概览页源码布局 --------------------------- */
+const overview_src = readFileSync(new URL('../src/pages/Admin/Overview.vue', import.meta.url), 'utf-8')
+
+assert.ok(
+    !overview_src.includes('items-start justify-between'),
+    'KPI/存储卡不得回到图标与文字两端对齐的旧布局',
+)
+assert.ok(
+    (overview_src.match(/items-center gap-3/g) ?? []).length >= 2,
+    'KPI 卡与存储卡容器都必须 flex items-center gap-3（图标垂直居中）',
+)
+assert.ok(
+    (overview_src.match(/min-w-0 flex-1 text-center/g) ?? []).length >= 2,
+    'KPI 卡与存储卡的文字块都必须 min-w-0 flex-1 text-center（标题/数值/副标题居中）',
+)
+assert.ok(!overview_src.includes('最近活动'), '「最近活动」面板已整体移除')
+assert.ok(!overview_src.includes('查看全部'), '「查看全部」入口随面板移除')
+
 console.log(
-    `check-dashboard-ui: ${BACKEND_ACTIONS.length} 个后端动作 + ${BACKEND_OBJECT_TYPES.length} 种对象类型映射完整，存储扇区 6 组边界、柱状图 3 组取数全部通过`,
+    `check-dashboard-ui: ${BACKEND_ACTIONS.length} 个后端动作 + ${BACKEND_OBJECT_TYPES.length} 种对象类型映射完整，存储扇区 6 组边界、柱状图 3 组取数、概览页布局 5 条源码断言全部通过`,
 )
