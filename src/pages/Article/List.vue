@@ -123,6 +123,18 @@ const handleCategoryClick = (categoryId: number) => {
     }
 };
 
+/** 分类图标键：按名称关键词归类，未命中落文件夹（后台可自由建分类，图标只做辅助识别） */
+type CategoryIcon = 'folder' | 'bell' | 'user' | 'chart' | 'news' | 'water';
+
+const category_icon = (name: string): CategoryIcon => {
+    if (/通知|公告|通告/.test(name)) return 'bell';
+    if (/人事|人员|员工|团队/.test(name)) return 'user';
+    if (/财务|预算|资金|报表/.test(name)) return 'chart';
+    if (/新闻|动态|资讯/.test(name)) return 'news';
+    if (/水利|泵|水厂|供水|水务|水站/.test(name)) return 'water';
+    return 'folder';
+};
+
 /** 加载失败重试：分类树可能尚未到达，此时不给按钮可点（active_category 未知） */
 const reload_articles = () => {
     if (active_category.value === undefined) return;
@@ -179,7 +191,14 @@ const sentinel = useInfiniteSentinel(
                                         ? 'cursor-default text-base-content/65'
                                         : 'cursor-pointer hover:bg-base-200'"
                                     @click="toggle_group(parent)">
-                                    <span>{{ parent.name }}</span>
+                                    <span class="flex min-w-0 items-center gap-2">
+                                        <svg class="h-4 w-4 shrink-0 text-primary/60" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M3 7a2 2 0 0 1 2-2h3.6l1.8 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                                        </svg>
+                                        <span class="truncate">{{ parent.name }}</span>
+                                    </span>
                                     <svg v-if="parent.children.length > 0" xmlns="http://www.w3.org/2000/svg"
                                         class="h-3.5 w-3.5 shrink-0 text-base-content/50 transition-transform duration-200"
                                         :class="is_expanded(parent.id) ? 'rotate-90' : ''" viewBox="0 0 24 24"
@@ -194,9 +213,36 @@ const sentinel = useInfiniteSentinel(
                                                 ? 'bg-primary text-primary-content font-semibold shadow-sm'
                                                 : 'text-base-content/65 hover:bg-base-200 hover:text-primary'
                                         ]"
-                                        class="ml-1 rounded-lg py-2 pl-4 pr-3 text-[0.8125rem] transition-colors duration-200"
+                                        class="ml-1 flex items-center gap-2 rounded-lg py-2 pl-4 pr-3 text-[0.8125rem] transition-colors duration-200"
                                         @click="handleCategoryClick(child.id)">
-                                        {{ child.name }}
+                                        <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <template v-if="category_icon(child.name) === 'bell'">
+                                                <path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 3.6.8 5.2 1.6 6.2H4.9c.8-1 1.6-2.6 1.6-6.2" />
+                                                <path d="M10 19a2 2 0 0 0 4 0" />
+                                            </template>
+                                            <template v-else-if="category_icon(child.name) === 'user'">
+                                                <circle cx="12" cy="8.5" r="3.5" />
+                                                <path d="M5.5 19.5c.9-3.4 3.5-5.2 6.5-5.2s5.6 1.8 6.5 5.2" />
+                                            </template>
+                                            <template v-else-if="category_icon(child.name) === 'chart'">
+                                                <path d="M4 20h16" />
+                                                <path d="M7.5 20v-6M12 20V7M16.5 20v-9" />
+                                            </template>
+                                            <template v-else-if="category_icon(child.name) === 'news'">
+                                                <path d="M4 5.5h12.5V19H5.5A1.5 1.5 0 0 1 4 17.5z" />
+                                                <path d="M16.5 9H20v8.5a1.5 1.5 0 0 1-3 0z" />
+                                                <path d="M7 9h6M7 12.5h6M7 16h4" />
+                                            </template>
+                                            <template v-else-if="category_icon(child.name) === 'water'">
+                                                <path d="M12 3.5s5.5 6.2 5.5 10a5.5 5.5 0 0 1-11 0c0-3.8 5.5-10 5.5-10" />
+                                            </template>
+                                            <template v-else>
+                                                <path d="M3 7a2 2 0 0 1 2-2h3.6l1.8 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                                            </template>
+                                        </svg>
+                                        <span class="truncate">{{ child.name }}</span>
                                     </RouterLink>
                                 </template>
                             </template>

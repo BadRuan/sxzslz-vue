@@ -53,7 +53,7 @@ const news_category_id = computed(() => to_second_level_id(categories.value, nam
                         </li>
                         <li>
                             <RouterLink :to="{ name: 'ArticleList', query: { category: news_category_id } }"
-                                class="footer-link">新闻列表</RouterLink>
+                                class="footer-link">文章列表</RouterLink>
                         </li>
                         <li>
                             <RouterLink :to="{ name: 'About' }" class="footer-link">关于我们</RouterLink>

@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
                         <li>
                             <RouterLink :to="{ name: 'ArticleList', query: { category: news_category_id, page: 1 } }"
                                 class="nav-link">
-                                新闻列表
+                                文章列表
                             </RouterLink>
                         </li>
                         <li>
@@ -188,8 +188,8 @@ onBeforeUnmount(() => {
                                     <RouterLink
                                         :to="{ name: 'ArticleList', query: { category: news_category_id, page: 1 } }"
                                         class="mobile-link">
-                                        <span>新闻列表</span>
-                                        <span class="text-xs text-base-content/50">News</span>
+                                        <span>文章列表</span>
+                                        <span class="text-xs text-base-content/50">Articles</span>
                                     </RouterLink>
                                 </li>
                                 <li>

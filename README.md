@@ -153,6 +153,12 @@ npm run preview
   - 文档：`/api/document/<slug>`
 - 开发环境由 vite 代理转发到后端（`vite.config.ts` 的 `server.proxy`）；生产环境由部署层（nginx 等）将 `/api/` 反向代理到后端。
 
+### 部署位置与配置
+
+前端是仓库根 `sxzslz_pro/docker-compose.yml` 中的一个服务（`build.context: ./sxzslz-vue`，映射
+`8888:8080`，`depends_on: backend: service_healthy`），后端配置（含 `DATABASE_URL`）统一放在根目录
+`.env`。本仓库不含 `.env`，单独构建镜像无需任何环境变量：nginx 配置按相对路径 `/api/` 转发。
+
 ### 后端接口约定
 
 后端为 FastAPI 服务，联调时可直接访问其 `/docs`（Swagger）查看接口字段与示例；前端各接口封装见 `src/store`、`src/utils/apiService.ts`。接口字段、错误与权限约定以本节及下方各章节为准：
@@ -229,6 +235,11 @@ npm run preview
 匹配（见 `src/utils/categoryConfig.ts`），名称未命中时对应栏目为空——重命名分类时请同步
 调整该配置。首页「最新文章」栏是例外：不按分类过滤，固定取全站最新发布（显式
 `sort=create_at` 发布时间倒序）。
+
+文章列表页左侧分类栏的图标同样按名称关键词推导（`src/pages/Article/List.vue` 的
+`category_icon()`：通知/公告→铃铛、人事/人员→用户、财务/预算→柱状图、新闻/动态→报纸、
+水利/泵站→水滴，其余统一文件夹），命中不到只会回落到文件夹，不会缺图标；要改某个分类
+的图标，优先调这一处的正则，而不是给分类表加字段。
 
 ### 文章列表排序
 
