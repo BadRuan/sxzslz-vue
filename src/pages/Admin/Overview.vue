@@ -8,7 +8,6 @@ import { useAuthStore } from '@/store/auth'
 import { articleService } from '@/store/article'
 import type { ArticleModel } from '@/store/article'
 import { level_badge_class } from '@/common/levels'
-import { action_short_text, object_type_text } from '@/utils/labels'
 import { bar_categories, storage_slices } from '@/utils/dashboard'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -35,20 +34,10 @@ interface CategoryPoint {
     name: string
     count: number
 }
-interface ActivityItem {
-    operator_name: string
-    action: string
-    object_type: string
-    object_name: string | null
-    result: string
-    client_ip: string | null
-    created_at: string
-}
 interface DashboardModel {
     kpi: DashboardKpi
     daily: DailyPoint[]
     categories: CategoryPoint[]
-    activities: ActivityItem[]
 }
 
 const dashboard = ref<DashboardModel | null>(null)
@@ -243,10 +232,6 @@ const bar_items = computed(() => {
     })
 })
 
-/* --------------------------------- 最近活动 -------------------------------- */
-const activities = computed(() => dashboard.value?.activities ?? [])
-const activity_failed = (result: string) => result === 'failed'
-
 /* --------------------------------- 积分 ---------------------------------- */
 const auth_user_id = computed(() => auth_store.user?.id)
 const points_to_next = computed(() => {
@@ -332,36 +317,36 @@ onBeforeUnmount(() => {
         <!-- KPI -->
         <div v-if="kpi_cards.length" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div v-for="card in kpi_cards" :key="card.title" class="card rounded-box p-5">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0">
-                        <div class="text-xs text-base-content/60">{{ card.title }}</div>
-                        <div class="num mt-1 text-2xl font-semibold">{{ card.value }}</div>
-                        <div class="mt-2 text-xs text-base-content/50">{{ card.subtitle }}</div>
-                    </div>
+                <div class="flex items-center gap-3">
                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-box" :class="card.tone">
                         <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path :d="card.icon" />
                         </svg>
                     </span>
+                    <div class="min-w-0 flex-1 text-center">
+                        <div class="text-xs text-base-content/60">{{ card.title }}</div>
+                        <div class="num mt-1 text-2xl font-semibold">{{ card.value }}</div>
+                        <div class="mt-2 text-xs text-base-content/50">{{ card.subtitle }}</div>
+                    </div>
                 </div>
             </div>
             <!-- 存储占用：环形饼图（上传目录 / 其他占用 / 剩余空间），总量 <= 0 走空态 -->
             <div class="card rounded-box p-5">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-success/10 text-success">
+                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path :d="ICON_DISK" />
+                        </svg>
+                    </span>
+                    <div class="min-w-0 flex-1 text-center">
                         <div class="text-xs text-base-content/60">存储占用</div>
                         <div v-if="storage?.available" class="mt-1 text-xs text-base-content/50">
                             已用 {{ storage.used_percent.toFixed(1) }}% · 共 {{ format_bytes(storage.total) }}
                         </div>
                         <div v-else class="mt-1 text-xs text-base-content/50">磁盘统计不可用</div>
                     </div>
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-success/10 text-success">
-                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path :d="ICON_DISK" />
-                        </svg>
-                    </span>
                 </div>
-                <div v-if="storage?.available" class="mt-3 flex items-center gap-4">
+                <div v-if="storage?.available" class="mt-3 flex items-center justify-center gap-4">
                     <svg viewBox="0 0 120 120" class="h-24 w-24 shrink-0" role="img" aria-label="存储占用环形图">
                         <circle cx="60" cy="60" :r="RING_R" fill="none" stroke="currentColor" class="text-base-300" :stroke-width="RING_STROKE" />
                         <circle
@@ -482,54 +467,6 @@ onBeforeUnmount(() => {
                 <SkeletonBlock class="mt-3 h-3 w-48" />
             </template>
         </section>
-
-
-    <!-- 最近活动（去横线：表头无下边框、行无分隔线，改圆角行 hover + 留白） -->
-    <section class="card overflow-hidden rounded-box">
-        <div class="flex items-center justify-between px-5 pb-1 pt-4">
-            <h3 class="text-sm font-semibold">最近活动</h3>
-            <RouterLink :to="{ name: 'AdminLogs' }" class="inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                查看全部
-                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-            </RouterLink>
-        </div>
-        <div v-if="activities.length" class="overflow-x-auto pb-3">
-            <table class="w-full text-sm">
-                <thead class="bg-base-200/50 text-xs text-base-content/60">
-                    <tr>
-                        <th class="px-5 py-2 text-left font-medium">操作人</th>
-                        <th class="px-5 py-2 text-left font-medium">操作</th>
-                        <th class="px-5 py-2 text-left font-medium">对象</th>
-                        <th class="px-5 py-2 text-left font-medium">结果</th>
-                        <th class="px-5 py-2 text-left font-medium">IP</th>
-                        <th class="px-5 py-2 text-left font-medium">时间</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="(item, i) in activities" :key="i" class="transition-colors hover:bg-base-200/60">
-                        <td class="whitespace-nowrap px-5 py-2.5">{{ item.operator_name || '—' }}</td>
-                        <td class="whitespace-nowrap px-5 py-2.5">{{ action_short_text(item.action) }}</td>
-                        <td class="whitespace-nowrap px-5 py-2.5">{{ item.object_name || object_type_text(item.object_type) }}</td>
-                        <td class="px-5 py-2.5">
-                            <span class="badge badge-sm" :class="activity_failed(item.result) ? 'badge-error' : 'badge-success'">
-                                {{ activity_failed(item.result) ? '失败' : '成功' }}
-                            </span>
-                        </td>
-                        <td class="num whitespace-nowrap px-5 py-2.5">{{ item.client_ip || '—' }}</td>
-                        <td class="num whitespace-nowrap px-5 py-2.5">{{ date_text(item.created_at) }}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        <div v-else-if="!loading" class="m-3">
-            <EmptyState icon="log" title="暂无操作记录" />
-        </div>
-        <div v-else class="space-y-2 p-5">
-            <SkeletonBlock class="h-4 w-full" />
-            <SkeletonBlock class="h-4 w-full" />
-            <SkeletonBlock class="h-4 w-full" />
-        </div>
-    </section>
 
         <!-- 最新文章 -->
         <section class="card overflow-hidden rounded-box">
