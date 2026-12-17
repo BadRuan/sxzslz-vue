@@ -8,6 +8,8 @@ import { useAuthStore } from '@/store/auth'
 import { articleService } from '@/store/article'
 import type { ArticleModel } from '@/store/article'
 import { level_badge_class } from '@/common/levels'
+import { action_short_text, object_type_text } from '@/utils/labels'
+import { bar_categories, storage_slices } from '@/utils/dashboard'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -106,14 +108,34 @@ const kpi_cards = computed(() => {
             tone: 'bg-warning/10 text-warning',
             icon: ICON_TREND,
         },
-        {
-            title: '存储占用',
-            value: format_bytes(k.storage_used_bytes),
-            subtitle: `共 ${format_bytes(k.storage_total_bytes)} · 已用 ${(k.storage_usage_percent ?? 0).toFixed(1)}% · 上传目录 ${format_bytes(k.storage_uploads_bytes)}`,
-            tone: 'bg-success/10 text-success',
-            icon: ICON_DISK,
-        },
     ]
+})
+
+/* -------------------------------- 存储环形图 -------------------------------- */
+const RING_R = 46
+const RING_STROKE = 14
+const ring_circumference = 2 * Math.PI * RING_R
+const storage = computed(() => {
+    const k = dashboard.value?.kpi
+    if (!k) return null
+    return storage_slices(k.storage_total_bytes ?? 0, k.storage_used_bytes ?? 0, k.storage_uploads_bytes ?? 0)
+})
+/** 三扇区（上传目录 / 其他占用 / 剩余空间）与右侧图例同源；percent 为 0 也保留图例行 */
+const ring_segments = computed(() => {
+    const s = storage.value
+    if (!s?.available) return []
+    const rows = [
+        { key: 'uploads', label: '上传目录', color: '#1890ff', percent: s.uploads_percent, bytes: s.uploads },
+        { key: 'other', label: '其他占用', color: '#f59e0b', percent: s.other_percent, bytes: s.other },
+        { key: 'free', label: '剩余空间', color: '#94a3b8', percent: s.free_percent, bytes: s.free },
+    ]
+    let offset = 0
+    return rows.map((row) => {
+        const len = (row.percent / 100) * ring_circumference
+        const segment = { ...row, len, offset, text: format_bytes(row.bytes) }
+        offset += len
+        return segment
+    })
 })
 
 /* --------------------------------- 面积图 --------------------------------- */
@@ -202,7 +224,8 @@ const BAR_PAD_X = 8
 const BAR_PAD_TOP = 20
 const BAR_PAD_BOTTOM = 22
 const bar_items = computed(() => {
-    const list = dashboard.value?.categories ?? []
+    // 前端剔除聚合项「其他」（后端已按发布量降序），最多画 5 根
+    const list = bar_categories(dashboard.value?.categories ?? [])
     const max = Math.max(1, ...list.map((c) => c.count))
     const col_w = (BAR_W - BAR_PAD_X * 2) / Math.max(1, list.length)
     return list.map((c, i) => {
@@ -322,6 +345,52 @@ onBeforeUnmount(() => {
                     </span>
                 </div>
             </div>
+            <!-- 存储占用：环形饼图（上传目录 / 其他占用 / 剩余空间），总量 <= 0 走空态 -->
+            <div class="card rounded-box p-5">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="text-xs text-base-content/60">存储占用</div>
+                        <div v-if="storage?.available" class="mt-1 text-xs text-base-content/50">
+                            已用 {{ storage.used_percent.toFixed(1) }}% · 共 {{ format_bytes(storage.total) }}
+                        </div>
+                        <div v-else class="mt-1 text-xs text-base-content/50">磁盘统计不可用</div>
+                    </div>
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-success/10 text-success">
+                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path :d="ICON_DISK" />
+                        </svg>
+                    </span>
+                </div>
+                <div v-if="storage?.available" class="mt-3 flex items-center gap-4">
+                    <svg viewBox="0 0 120 120" class="h-24 w-24 shrink-0" role="img" aria-label="存储占用环形图">
+                        <circle cx="60" cy="60" :r="RING_R" fill="none" stroke="currentColor" class="text-base-300" :stroke-width="RING_STROKE" />
+                        <circle
+                            v-for="seg in ring_segments"
+                            :key="seg.key"
+                            cx="60"
+                            cy="60"
+                            :r="RING_R"
+                            fill="none"
+                            :stroke="seg.color"
+                            :stroke-width="RING_STROKE"
+                            :stroke-dasharray="`${seg.len} ${ring_circumference - seg.len}`"
+                            :stroke-dashoffset="-seg.offset"
+                            transform="rotate(-90 60 60)"
+                        />
+                        <text x="60" y="56" text-anchor="middle" class="num fill-base-content text-xs font-semibold">{{ format_bytes(storage.total) }}</text>
+                        <text x="60" y="74" text-anchor="middle" class="fill-base-content/60 text-[10px]">已用 {{ storage.used_percent.toFixed(1) }}%</text>
+                    </svg>
+                    <ul class="min-w-0 flex-1 space-y-1.5 text-xs">
+                        <li v-for="seg in ring_segments" :key="seg.key" class="flex items-center gap-1.5">
+                            <span class="h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: seg.color }"></span>
+                            <span class="shrink-0 text-base-content/60">{{ seg.label }}</span>
+                            <span class="num ml-auto truncate">{{ seg.text }}</span>
+                        </li>
+                    </ul>
+                </div>
+                <EmptyState v-else-if="storage" icon="inbox" title="磁盘信息不可用" />
+                <SkeletonBlock v-else class="mt-3 h-24 w-full" />
+            </div>
         </div>
         <div v-else-if="loading" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div v-for="i in 4" :key="i" class="card rounded-box p-5">
@@ -415,39 +484,39 @@ onBeforeUnmount(() => {
         </section>
 
 
-    <!-- 最近活动 -->
+    <!-- 最近活动（去横线：表头无下边框、行无分隔线，改圆角行 hover + 留白） -->
     <section class="card overflow-hidden rounded-box">
-        <div class="flex items-center justify-between border-b px-5 py-4">
+        <div class="flex items-center justify-between px-5 pb-1 pt-4">
             <h3 class="text-sm font-semibold">最近活动</h3>
             <RouterLink :to="{ name: 'AdminLogs' }" class="inline-flex items-center gap-1 text-xs text-primary hover:underline">
                 查看全部
                 <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </RouterLink>
         </div>
-        <div v-if="activities.length" class="overflow-x-auto">
-            <table class="table table-sm">
-                <thead>
+        <div v-if="activities.length" class="overflow-x-auto pb-3">
+            <table class="w-full text-sm">
+                <thead class="bg-base-200/50 text-xs text-base-content/60">
                     <tr>
-                        <th>操作人</th>
-                        <th>操作</th>
-                        <th>对象</th>
-                        <th>结果</th>
-                        <th>IP</th>
-                        <th>时间</th>
+                        <th class="px-5 py-2 text-left font-medium">操作人</th>
+                        <th class="px-5 py-2 text-left font-medium">操作</th>
+                        <th class="px-5 py-2 text-left font-medium">对象</th>
+                        <th class="px-5 py-2 text-left font-medium">结果</th>
+                        <th class="px-5 py-2 text-left font-medium">IP</th>
+                        <th class="px-5 py-2 text-left font-medium">时间</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="(item, i) in activities" :key="i">
-                        <td>{{ item.operator_name || '—' }}</td>
-                        <td>{{ item.action }}</td>
-                        <td>{{ item.object_name || item.object_type }}</td>
-                        <td>
+                    <tr v-for="(item, i) in activities" :key="i" class="transition-colors hover:bg-base-200/60">
+                        <td class="whitespace-nowrap px-5 py-2.5">{{ item.operator_name || '—' }}</td>
+                        <td class="whitespace-nowrap px-5 py-2.5">{{ action_short_text(item.action) }}</td>
+                        <td class="whitespace-nowrap px-5 py-2.5">{{ item.object_name || object_type_text(item.object_type) }}</td>
+                        <td class="px-5 py-2.5">
                             <span class="badge badge-sm" :class="activity_failed(item.result) ? 'badge-error' : 'badge-success'">
                                 {{ activity_failed(item.result) ? '失败' : '成功' }}
                             </span>
                         </td>
-                        <td class="num">{{ item.client_ip || '—' }}</td>
-                        <td class="num whitespace-nowrap">{{ date_text(item.created_at) }}</td>
+                        <td class="num whitespace-nowrap px-5 py-2.5">{{ item.client_ip || '—' }}</td>
+                        <td class="num whitespace-nowrap px-5 py-2.5">{{ date_text(item.created_at) }}</td>
                     </tr>
                 </tbody>
             </table>
@@ -464,7 +533,7 @@ onBeforeUnmount(() => {
 
         <!-- 最新文章 -->
         <section class="card overflow-hidden rounded-box">
-            <div class="flex items-center justify-between border-b px-5 py-4">
+            <div class="flex items-center justify-between px-5 pb-1 pt-4">
                 <h3 class="text-sm font-semibold">{{ auth_store.is_superuser ? '全站最新文章' : '我的最新文章' }}</h3>
                 <RouterLink :to="{ name: 'AdminArticleList' }" class="inline-flex items-center gap-1 text-xs text-primary hover:underline">
                     查看更多
@@ -472,8 +541,8 @@ onBeforeUnmount(() => {
                 </RouterLink>
             </div>
             <div v-if="latest_error" class="px-5 py-10 text-center text-sm text-error">{{ latest_error }}</div>
-            <ul v-else-if="latest_article === undefined" class="divide-y divide-base-300">
-                <li v-for="i in 4" :key="i" class="flex items-center gap-4 px-5 py-3">
+            <ul v-else-if="latest_article === undefined" class="space-y-1 px-3 pb-3">
+                <li v-for="i in 4" :key="i" class="flex items-center gap-4 rounded-box px-2 py-3">
                     <SkeletonBlock class="h-6 w-16 shrink-0 rounded-md" />
                     <SkeletonBlock class="h-4 flex-1" />
                     <SkeletonBlock class="h-4 w-16" />
@@ -482,9 +551,9 @@ onBeforeUnmount(() => {
             <div v-else-if="!latest_article.length" class="m-3">
                 <EmptyState icon="article" title="暂无文章" />
             </div>
-            <ul v-else class="divide-y divide-base-300">
+            <ul v-else class="space-y-1 px-3 pb-3">
                 <li v-for="article in latest_article.slice(0, 6)" :key="article.slug">
-                    <RouterLink :to="{ name: 'ArticleDetail', params: { slug: article.slug } }" class="group flex items-center justify-between gap-4 px-5 py-3 hover:bg-base-200/60">
+                    <RouterLink :to="{ name: 'ArticleDetail', params: { slug: article.slug } }" class="group flex items-center justify-between gap-4 rounded-box px-2 py-3 transition-colors hover:bg-base-200/60">
                         <span class="flex min-w-0 items-center gap-3">
                             <span class="badge badge-soft badge-sm shrink-0">{{ article.categories?.[0]?.name || '—' }}</span>
                             <span class="truncate text-sm group-hover:text-primary">{{ article.title }}</span>
